@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<configuration>
+    <include resource="org/springframework/boot/logging/logback/defaults.xml"/>
+    <springProperty name="environment" source="spring.profiles.active" defaultValue="default"/>
+    
+    <!-- Readable format for development -->
+    <springProfile name="!production">
+        <appender name="CONSOLE_READABLE" class="ch.qos.logback.core.ConsoleAppender">
+            <encoder>
+                <!-- Indents further lines of messages and stack traces, so that text from a caller cannot pass for a log entry -->
+                <pattern>%d{HH:mm:ss.SSS} [%thread] %-5level [%X{correlationId:-}] %logger{36} - %replace(%msg%n%ex){'[\r\n]+(?=.)', '$0    '}</pattern>
+            </encoder>
+        </appender>
+        <root level="${logging.level.root:-INFO}">
+            <appender-ref ref="CONSOLE_READABLE"/>
+        </root>
+    </springProfile>
+
+    <!-- JSON -->
+    <springProfile name="production">
+        <appender name="CONSOLE_JSON" class="ch.qos.logback.core.ConsoleAppender">
+            <encoder class="net.logstash.logback.encoder.LoggingEventCompositeJsonEncoder">
+                <providers>
+                    <timestamp>
+                        <timeZone>UTC</timeZone>
+                    </timestamp>
+                    <version/>
+                    <logLevel/>
+                    <message/>
+                    <mdc/>
+                    <arguments/>
+                    <stackTrace/>
+                    <loggerName/>
+                    <pattern>
+                        <pattern>
+                            {
+                            "service": "sentinelflow",
+                            "environment": "${environment}"
+                            }
+                        </pattern>
+                    </pattern>
+                </providers>
+            </encoder>
+        </appender>
+        <root level="${logging.level.root:-INFO}">
+            <appender-ref ref="CONSOLE_JSON"/>
+        </root>
+    </springProfile>
+
+    <!-- Rate limiter specific logging - use full package names -->
+    <logger name="io.sentinelflow.ratelimit" level="${logging.level.io.sentinelflow.ratelimit:-INFO}"/>
+    <logger name="io.sentinelflow.monitoring" level="${logging.level.io.sentinelflow.monitoring:-INFO}"/>
+
+</configuration>
