@@ -1,0 +1,142 @@
+package io.sentinelflow.ratelimit.api;
+
+import org.springframework.http.HttpStatus;
+import io.sentinelflow.platform.web.ApiException;
+import io.sentinelflow.ratelimit.ConfigurationResolver;
+import io.sentinelflow.ratelimit.RateLimiterConfiguration;
+import io.sentinelflow.ratelimit.RateLimiterService;
+import io.sentinelflow.ratelimit.SavedLimits;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.util.HtmlUtils;
+
+/**
+ * Controller for managing rate limiter configuration.
+ */
+@RestController
+@RequestMapping("/api/ratelimit/config")
+@Tag(name = "Rate Limit Configuration", description = "Configuration management for rate limiter settings")
+public class RateLimitConfigController {
+
+    private final RateLimiterConfiguration configuration;
+    private final ConfigurationResolver configurationResolver;
+    private final RateLimiterService rateLimiterService;
+    private final SavedLimits savedLimits;
+
+    public RateLimitConfigController(RateLimiterConfiguration configuration,
+                                   ConfigurationResolver configurationResolver,
+                                   RateLimiterService rateLimiterService,
+                                   SavedLimits savedLimits) {
+        this.configuration = configuration;
+        this.configurationResolver = configurationResolver;
+        this.rateLimiterService = rateLimiterService;
+        this.savedLimits = savedLimits;
+    }
+
+    /**
+     * Get the current configuration.
+     */
+    @GetMapping
+    @Operation(summary = "Get current rate limiter configuration",
+               description = "Retrieves the current configuration including default settings, per-key configurations, and patterns")
+    @ApiResponse(responseCode = "200", 
+                description = "Current configuration retrieved successfully",
+                content = @Content(mediaType = "application/json",
+                                 schema = @Schema(implementation = ConfigurationResponse.class)))
+    public ResponseEntity<ConfigurationResponse> getConfiguration() {
+        return ResponseEntity.ok(configuration.describe());
+    }
+
+    /**
+     * Update per-key configuration.
+     */
+    @PostMapping("/keys/{key}")
+    public ResponseEntity<String> updateKeyConfiguration(@PathVariable("key") String key,
+                                                        @RequestBody RateLimiterConfiguration.KeyConfig keyConfig) {
+        checkWindow(keyConfig);
+        savedLimits.putKey(key, keyConfig);
+        return ResponseEntity.ok("Configuration updated for key: " + HtmlUtils.htmlEscape(key));
+    }
+
+    /**
+     * Update pattern configuration.
+     */
+    @PostMapping("/patterns/{pattern}")
+    public ResponseEntity<String> updatePatternConfiguration(@PathVariable("pattern") String pattern,
+                                                            @RequestBody RateLimiterConfiguration.KeyConfig keyConfig) {
+        checkWindow(keyConfig);
+        savedLimits.putPattern(pattern, keyConfig);
+        return ResponseEntity.ok("Configuration updated for pattern: " + HtmlUtils.htmlEscape(pattern));
+    }
+
+    private static void checkWindow(RateLimiterConfiguration.KeyConfig limit) {
+        if (limit.getWindowSeconds() != null && limit.getWindowSeconds() < 1) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "The window must be at least 1 second");
+        }
+    }
+
+    /**
+     * Update default configuration.
+     */
+    @PostMapping("/default")
+    public ResponseEntity<String> updateDefaultConfiguration(@Valid @RequestBody DefaultConfigRequest request) {
+        savedLimits.changeDefault(request);
+        return ResponseEntity.ok("Default configuration updated");
+    }
+
+    /**
+     * Remove per-key configuration.
+     */
+    @DeleteMapping("/keys/{key}")
+    public ResponseEntity<String> removeKeyConfiguration(@PathVariable("key") String key) {
+        savedLimits.removeKey(key);
+        return ResponseEntity.ok("Configuration removed for key: " + HtmlUtils.htmlEscape(key));
+    }
+
+    /**
+     * Remove pattern configuration.
+     */
+    @DeleteMapping("/patterns/{pattern}")
+    public ResponseEntity<String> removePatternConfiguration(@PathVariable("pattern") String pattern) {
+        savedLimits.removePattern(pattern);
+        return ResponseEntity.ok("Configuration removed for pattern: " + HtmlUtils.htmlEscape(pattern));
+    }
+
+    /**
+     * Reload configuration - clears caches and buckets.
+     */
+    @PostMapping("/reload")
+    public ResponseEntity<String> reloadConfiguration() {
+        configurationResolver.clearCache();
+        rateLimiterService.clearBuckets();
+        return ResponseEntity.ok("Configuration reloaded successfully");
+    }
+
+    /**
+     * Get configuration statistics.
+     */
+    @GetMapping("/stats")
+    public ResponseEntity<ConfigurationStats> getConfigurationStats() {
+        ConfigurationResponse limits = configuration.describe();
+        ConfigurationStats stats = new ConfigurationStats(
+            configurationResolver.getCacheSize(),
+            rateLimiterService.getBucketCount(),
+            limits.getKeyConfigs().size(),
+            limits.getPatternConfigs().size()
+        );
+        return ResponseEntity.ok(stats);
+    }
+
+}
