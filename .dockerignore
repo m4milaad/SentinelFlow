@@ -1,0 +1,40 @@
+# Ignore build artifacts and dependencies
+**/target/
+
+**/node_modules/
+**/dist/
+**/coverage/
+
+# Ignore IDE files
+.idea/
+.vscode/
+*.iml
+*.ipr
+*.iws
+
+# Ignore OS files
+.DS_Store
+Thumbs.db
+
+# Ignore logs
+*.log
+logs/
+
+# Ignore temporary files
+*.tmp
+*.temp
+.tmp/
+
+# Ignore Git files
+.git/
+.gitignore
+
+# Ignore Docker files
+**/Dockerfile*
+.dockerignore
+
+# Ignore documentation
+**/*.md
+**/.env
+deploy/
+docs/

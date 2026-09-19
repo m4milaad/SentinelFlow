@@ -1,0 +1,44 @@
+# Observability stack — extends the base docker-compose.yml
+# Usage: docker compose -f docker-compose.yml -f docker-compose.observability.yml up
+
+services:
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: traffic-sentinel-prometheus
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ../monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.retention.time=7d'
+    depends_on:
+      app:
+        condition: service_healthy
+    networks:
+      - sentinelflow-network
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: traffic-sentinel-grafana
+    ports:
+      - "3001:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_PASSWORD:?Set GRAFANA_PASSWORD in .env}
+      - GF_USERS_ALLOW_SIGN_UP=false
+    volumes:
+      - ../monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ../monitoring/grafana/traffic-sentinel-overview.json:/var/lib/grafana/dashboards/traffic-sentinel-overview.json:ro
+      - grafana-data:/var/lib/grafana
+    depends_on:
+      - prometheus
+    networks:
+      - sentinelflow-network
+
+volumes:
+  prometheus-data:
+    driver: local
+  grafana-data:
+    driver: local
