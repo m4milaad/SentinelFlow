@@ -1,0 +1,35 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: rate-limiter-dev
+
+resources:
+- ../../base
+
+patches:
+- path: namespace-patch.yaml
+  target:
+    kind: Namespace
+- path: deployment-patch.yaml
+- path: configmap-patch.yaml
+- path: ingress-patch.yaml
+- target:
+    kind: PodDisruptionBudget
+  patch: |-
+    - op: replace
+      path: /spec/minAvailable
+      value: 0
+
+images:
+- name: ghcr.io/m4milaad/sentinelflow
+  newTag: dev-latest
+
+# Throwaway values for development only
+secretGenerator:
+- name: rate-limiter-secrets
+  literals:
+  - redis-password=dev-redis-password
+  - admin-username=admin
+  - admin-password=dev-password
+  - api-keys=dev-api-key
+  - admin-jwt-signing-key=dev-only-signing-key-do-not-use-elsewhere
