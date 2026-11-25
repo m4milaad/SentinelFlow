@@ -1,0 +1,748 @@
+name: CI/CD Pipeline
+
+on:
+  push:
+    branches: [ main, develop ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main, develop ]
+  # Finds new vulnerabilities in code and images that have not changed
+  schedule:
+    - cron: '0 4 * * 1'
+  workflow_dispatch:
+    inputs:
+      run_static_analysis:
+        description: 'Run static analysis (PMD, SpotBugs, Checkstyle)'
+        required: false
+        default: 'false'
+        type: boolean
+      run_security_scan:
+        description: 'Run security vulnerability scanning'
+        required: false
+        default: 'false'
+        type: boolean
+      run_load_test:
+        description: 'Run load and performance testing'
+        required: false
+        default: 'false'
+        type: boolean
+      build_and_push:
+        description: 'Build and push Docker image'
+        required: false
+        default: 'false'
+        type: boolean
+
+permissions:
+  contents: read
+
+# A new push replaces the running checks of the same pull request. Other runs always finish.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository }}
+  JAVA_VERSION: '25'
+  JAVA_DISTRIBUTION: 'temurin'
+
+jobs:
+  test:
+    name: Test & Code Coverage
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      coverage: ${{ steps.coverage.outputs.coverage }}
+    defaults:
+      run:
+        working-directory: apps/server
+
+    services:
+      redis:
+        image: redis:8-alpine
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 6379:6379
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+        fetch-depth: 2 # The merge commit of a pull request and what it is merged into
+
+    - name: Set up JDK ${{ env.JAVA_VERSION }}
+      uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      with:
+        java-version: ${{ env.JAVA_VERSION }}
+        distribution: ${{ env.JAVA_DISTRIBUTION }}
+
+    - name: Cache Maven dependencies
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.m2
+        key: ${{ runner.os }}-m2-${{ hashFiles('**/pom.xml') }}
+        restore-keys: ${{ runner.os }}-m2
+
+    # Also fails below the coverage limits in apps/server/pom.xml
+    - name: Run tests with coverage
+      run: ./mvnw -B -ntp clean verify
+
+    - name: Summarize tests
+      if: always()
+      run: python3 ../../tools/ci/report.py tests "Backend tests" target/surefire-reports
+
+    - name: Summarize coverage
+      id: coverage
+      if: always() && hashFiles('apps/server/target/site/jacoco/jacoco.csv') != ''
+      run: python3 ../../tools/ci/report.py jacoco target/site/jacoco/jacoco.csv
+
+    - name: Require tests for new lines
+      if: github.event_name == 'pull_request'
+      run: python3 ../../tools/ci/report.py new-lines HEAD^1 target/site/jacoco/jacoco.xml
+
+    - name: Archive test results
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      if: always()
+      with:
+        name: test-results
+        path: |
+          apps/server/target/surefire-reports/
+          apps/server/target/site/jacoco/
+        retention-days: 14
+
+  dashboard:
+    name: Dashboard
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      coverage: ${{ steps.coverage.outputs.coverage }}
+    defaults:
+      run:
+        working-directory: apps/dashboard
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+        fetch-depth: 2 # The merge commit of a pull request and what it is merged into
+
+    - name: Set up Node.js
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: '24'
+        cache: npm
+        cache-dependency-path: apps/dashboard/package-lock.json
+
+    - name: Install dependencies
+      run: npm ci --ignore-scripts
+
+    - name: Audit dependencies
+      run: npm audit --audit-level=low
+
+    - name: Check types
+      run: npm run typecheck
+
+    - name: Lint
+      run: npm run lint
+
+    # Also fails below the coverage limits in vite.config.ts
+    - name: Run tests with coverage
+      run: npm run test:coverage -- --reporter=default --reporter=junit --outputFile.junit=coverage/junit.xml
+
+    - name: Summarize tests
+      if: always() && hashFiles('apps/dashboard/coverage/junit.xml') != ''
+      run: python3 ../../scripts/ci/report.py tests "Dashboard tests" coverage/junit.xml
+
+    - name: Summarize coverage
+      id: coverage
+      if: always() && hashFiles('apps/dashboard/coverage/coverage-summary.json') != ''
+      run: python3 ../../scripts/ci/report.py vitest coverage/coverage-summary.json
+
+    - name: Require tests for new lines
+      if: github.event_name == 'pull_request'
+      run: python3 ../../scripts/ci/report.py new-lines HEAD^1 coverage/lcov.info
+
+    - name: Build
+      run: npm run build
+
+    - name: Archive coverage
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      if: always()
+      with:
+        name: dashboard-coverage
+        path: apps/dashboard/coverage/
+        if-no-files-found: ignore
+        retention-days: 14
+
+  static-analysis:
+    name: Static Analysis
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: test
+    if: github.event_name != 'workflow_dispatch' || inputs.run_static_analysis
+    defaults:
+      run:
+        working-directory: apps/server
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+
+    - name: Set up JDK ${{ env.JAVA_VERSION }}
+      uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      with:
+        java-version: ${{ env.JAVA_VERSION }}
+        distribution: ${{ env.JAVA_DISTRIBUTION }}
+
+    - name: Cache Maven dependencies
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.m2
+        key: ${{ runner.os }}-m2-${{ hashFiles('**/pom.xml') }}
+        restore-keys: ${{ runner.os }}-m2
+
+    - name: Run SpotBugs
+      run: ./mvnw -B -ntp clean compile spotbugs:check
+
+    - name: Run PMD
+      run: ./mvnw -B -ntp pmd:check
+
+    # shortcut: only reports, because the code has never followed this style. Use checkstyle:check once it does.
+    - name: Run Checkstyle
+      run: ./mvnw -B -ntp -q checkstyle:checkstyle
+
+    - name: Test the report script
+      run: python3 -m unittest discover -s ../../tools/ci
+
+    - name: Summarize findings
+      if: always()
+      run: python3 ../../tools/ci/report.py static target
+
+    - name: Upload static analysis reports
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      if: always()
+      with:
+        name: static-analysis
+        path: |
+          apps/server/target/site/spotbugs.html
+          apps/server/target/spotbugsXml.xml
+          apps/server/target/pmd.xml
+          apps/server/target/checkstyle-result.xml
+        if-no-files-found: warn
+        retention-days: 14
+
+  security-scan:
+    name: Dependency Security Scanning
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: test
+    if: github.event_name != 'workflow_dispatch' || inputs.run_security_scan
+    env:
+      TRIVY_IGNOREFILE: .trivyignore.yaml
+      TRIVY_SHOW_SUPPRESSED: 'true'
+    permissions:
+      contents: read
+      security-events: write
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+
+    - name: Set up JDK ${{ env.JAVA_VERSION }}
+      uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      with:
+        java-version: ${{ env.JAVA_VERSION }}
+        distribution: ${{ env.JAVA_DISTRIBUTION }}
+
+    - name: Cache Maven dependencies
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.m2
+        key: ${{ runner.os }}-m2-${{ hashFiles('**/pom.xml') }}
+        restore-keys: ${{ runner.os }}-m2
+
+    # Trivy reads the versions from ~/.m2. Without them Maven Central blocks it for too many requests.
+    # The full plugin name saves Maven a lookup there that can fail as well.
+    - name: Resolve Maven dependencies
+      working-directory: apps/server
+      run: ./mvnw -B -ntp -q org.apache.maven.plugins:maven-dependency-plugin:resolve
+
+    - name: Make a folder for the reports
+      run: mkdir reports
+
+    - name: Scan dependencies, Dockerfile and Kubernetes files
+      uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+      with:
+        scan-type: fs
+        scan-ref: .
+        scanners: vuln,misconfig
+        format: json
+        output: reports/repository.json
+
+    - name: Convert the report
+      run: |
+        trivy convert --format sarif --output reports/repository.sarif reports/repository.json
+        trivy convert --format table --output reports/repository.txt reports/repository.json
+
+    # Pull requests from forks and Dependabot may not write to the repository. The next step still checks them.
+    - name: Show findings in the Security tab
+      uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+      if: "!github.event.pull_request.head.repo.fork && github.actor != 'dependabot[bot]'"
+      with:
+        sarif_file: reports/repository.sarif
+        category: trivy-repository
+
+    - name: Fail on findings that can be fixed
+      run: python3 tools/ci/report.py trivy "Dependencies and settings" reports/repository.json
+
+    - name: Upload security reports
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      if: always()
+      with:
+        name: security-repository
+        path: reports/
+        if-no-files-found: ignore
+        retention-days: 14
+
+  load-test:
+    name: Load Testing
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: test
+    if: github.event_name != 'schedule' && (github.event_name != 'workflow_dispatch' || inputs.run_load_test)
+    defaults:
+      run:
+        working-directory: apps/server
+
+    services:
+      redis:
+        image: redis:8-alpine
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 6379:6379
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+    - name: Set up JDK ${{ env.JAVA_VERSION }}
+      uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      with:
+        java-version: ${{ env.JAVA_VERSION }}
+        distribution: ${{ env.JAVA_DISTRIBUTION }}
+
+    - name: Cache Maven dependencies
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.m2
+        key: ${{ runner.os }}-m2-${{ hashFiles('**/pom.xml') }}
+        restore-keys: ${{ runner.os }}-m2
+
+    - name: Start application for load testing
+      run: |
+        ./mvnw clean package -DskipTests
+        java -jar target/sentinelflow-*.jar &
+        echo $! > app.pid
+        sleep 30  # Wait for application to start
+      env:
+        API_KEYS: api-key-1
+        ADMIN_PASSWORD: load-test-only
+
+    - name: Wait for application readiness
+      run: |
+        timeout 60 bash -c 'until curl -f http://localhost:8080/actuator/health; do sleep 2; done'
+        token=$(curl -sf -X POST http://localhost:8080/admin/auth/token \
+          -H "Content-Type: application/json" \
+          -d '{"username":"admin","password":"load-test-only"}' | jq -er .token)
+        echo "::add-mask::$token"
+        echo "LOAD_TEST_ADMIN_TOKEN=$token" >> "$GITHUB_ENV"
+
+    - name: Run basic load test
+      run: |
+        set -o pipefail
+        ./mvnw gatling:test -Dgatling.simulationClass=io.sentinelflow.loadtest.BasicLoadTest \
+          -Dload.test.duration=30 -Dload.test.maxUsers=25 \
+          -Dload.test.responseTime.threshold=1000 -Dload.test.successRate.threshold=90.0 \
+          | tee basic-load-test.log
+
+    - name: Run stress test
+      run: |
+        ./mvnw gatling:test -Dgatling.simulationClass=io.sentinelflow.loadtest.StressTest \
+          -Dstress.test.duration=60 -Dstress.test.maxUsers=50
+
+    - name: Store performance baseline
+      run: |
+        # Gatling's summary: "> mean response time (ms) |  total |  OK |  KO"
+        result() {
+          awk -F'|' -v name="$1" -v column="$2" 'index($1, "> " name) == 1 { value = $column }
+            END { gsub(/[ ,]/, "", value); print value }' basic-load-test.log
+        }
+        jq -n \
+          --argjson average "$(result 'mean response time' 2)" \
+          --argjson max "$(result 'max response time' 2)" \
+          --argjson throughput "$(result 'mean throughput' 2)" \
+          --argjson total "$(result 'request count' 2)" \
+          --argjson ok "$(result 'request count' 3)" \
+          --arg timestamp "$(date -u +%Y-%m-%dT%H:%M:%S)" \
+          '{testName: "CI-BasicLoadTest", averageResponseTime: $average, maxResponseTime: $max,
+            throughputPerSecond: $throughput, successRate: ($ok / $total * 100), timestamp: $timestamp,
+            commitHash: env.GITHUB_SHA, buildNumber: env.GITHUB_RUN_NUMBER, environment: "CI"}' \
+          | tee baseline.json
+        curl -sS --fail-with-body -X POST http://localhost:8080/api/performance/baseline \
+          -H "Authorization: Bearer $LOAD_TEST_ADMIN_TOKEN" \
+          -H "Content-Type: application/json" \
+          -d @baseline.json
+
+    - name: Stop application
+      run: |
+        if [ -f app.pid ]; then
+          kill "$(cat app.pid)" || true
+          rm app.pid
+        fi
+
+    - name: Upload load test results
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      if: always()
+      with:
+        name: load-test-results
+        path: |
+          apps/server/target/gatling/
+          apps/server/baseline.json
+        retention-days: 14
+
+    - name: Upload Gatling reports
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      if: always()
+      with:
+        name: gatling-reports
+        path: apps/server/target/gatling/*/
+        retention-days: 14
+
+  build-and-push:
+    name: Docker Image
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: test
+    if: github.event_name != 'workflow_dispatch' || inputs.build_and_push
+    env:
+      TRIVY_IGNOREFILE: .trivyignore.yaml
+      TRIVY_SHOW_SUPPRESSED: 'true'
+    permissions:
+      contents: read
+      security-events: write
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+
+    - name: Set up Docker Buildx
+      uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+    # shortcut: only the amd64 image is scanned, the arm64 one has the same JAR and Alpine packages.
+    - name: Build image for the scan
+      uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+      with:
+        context: .
+        file: apps/server/Dockerfile
+        load: true
+        tags: sentinelflow:scan
+        # The weekly run fetches the latest Alpine fixes instead of the cached ones
+        no-cache: ${{ github.event_name == 'schedule' }}
+        cache-from: type=gha
+        cache-to: type=gha,mode=max
+
+    - name: Make a folder for the reports
+      run: mkdir reports
+
+    - name: Scan image
+      uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+      with:
+        image-ref: sentinelflow:scan
+        scanners: vuln
+        format: json
+        output: reports/image.json
+
+    - name: Convert the report
+      run: |
+        trivy convert --format sarif --output reports/image.sarif reports/image.json
+        trivy convert --format table --output reports/image.txt reports/image.json
+
+    # Pull requests from forks and Dependabot may not write to the repository. The next step still checks them.
+    - name: Show findings in the Security tab
+      uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+      if: "!github.event.pull_request.head.repo.fork && github.actor != 'dependabot[bot]'"
+      with:
+        sarif_file: reports/image.sarif
+        category: trivy-image
+
+    - name: Fail on findings that can be fixed
+      run: python3 tools/ci/report.py trivy "Docker image" reports/image.json
+
+    - name: Upload security reports
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      if: always()
+      with:
+        name: security-image
+        path: reports/
+        if-no-files-found: ignore
+        retention-days: 14
+
+  # The client libraries against the image that was just scanned
+  clients:
+    name: Client Libraries
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: build-and-push
+    env:
+      SENTINELFLOW_URL: http://localhost:8080
+      SENTINELFLOW_API_KEY: ci-only
+      SENTINELFLOW_APIKEY: ci-only # The name Spring Boot reads
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+
+    - name: Set up JDK ${{ env.JAVA_VERSION }}
+      uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      with:
+        java-version: ${{ env.JAVA_VERSION }}
+        distribution: ${{ env.JAVA_DISTRIBUTION }}
+
+    - name: Cache Maven dependencies
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.m2
+        key: ${{ runner.os }}-m2-${{ hashFiles('**/pom.xml') }}
+        restore-keys: ${{ runner.os }}-m2
+
+    - name: Set up Docker Buildx
+      uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+    - name: Take the image from the cache
+      uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+      with:
+        context: .
+        file: apps/server/Dockerfile
+        load: true
+        tags: sentinelflow:clients
+        cache-from: type=gha
+
+    - name: Start SentinelFlow with Redis
+      run: |
+        docker network create clients
+        docker run -d --network clients --name redis redis:8-alpine
+        docker run -d --network clients -p 8080:8080 --name sentinelflow -e SPRING_DATA_REDIS_HOST=redis \
+          -e API_KEYS="$SENTINELFLOW_API_KEY" -e ADMIN_PASSWORD=ci-only -e RATELIMITER_SECURITY_IP_WHITELIST= \
+          sentinelflow:clients
+        timeout 90 bash -c "until curl -sf $SENTINELFLOW_URL/actuator/health/readiness; do sleep 1; done"
+
+    - name: Test the Node.js client
+      run: node --test
+      working-directory: clients/node
+
+    - name: Test the Python client
+      run: python3 -m unittest discover tests
+      working-directory: clients/python
+
+    - name: Test the Spring Boot starter
+      run: |
+        apps/server/mvnw -B -ntp -f clients/java/pom.xml clean verify
+        apps/server/mvnw -B -ntp -f clients/java/pom.xml clean verify \
+          -Dspring-boot.version="$(apps/server/mvnw -q -ntp -f apps/server/pom.xml org.apache.maven.plugins:maven-help-plugin:evaluate -Dexpression=project.parent.version -DforceStdout)"
+
+    - name: Show the log of the server
+      if: failure()
+      run: docker logs sentinelflow
+
+  publish:
+    name: Publish Docker Image
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    needs: [test, dashboard, static-analysis, security-scan, build-and-push, clients]
+    # Only for version tags and on request, and only when no check failed. Checks left out of a manual run do not count.
+    if: >-
+      !failure() && !cancelled() && needs.build-and-push.result == 'success' &&
+      ((github.event_name == 'push' && github.ref_type == 'tag') || inputs.build_and_push)
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+
+    - name: Set up Docker Buildx
+      uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+    - name: Log in to Container Registry
+      uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+      with:
+        registry: ${{ env.REGISTRY }}
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+
+    - name: Extract metadata
+      id: meta
+      uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+      with:
+        images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+        tags: |
+          type=ref,event=branch
+          type=ref,event=pr
+          type=sha,prefix={{branch}}-,enable=${{ github.ref_type == 'branch' }}
+          type=raw,value=latest,enable={{is_default_branch}}
+          type=semver,pattern={{version}}
+          type=semver,pattern={{major}}.{{minor}}
+
+    - name: Build and push Docker image
+      uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+      with:
+        context: .
+        file: apps/server/Dockerfile
+        platforms: linux/amd64,linux/arm64
+        push: true
+        tags: ${{ steps.meta.outputs.tags }}
+        labels: ${{ steps.meta.outputs.labels }}
+        cache-from: type=gha
+        cache-to: type=gha,mode=max
+
+  release:
+    name: GitHub Release
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: [publish, clients, load-test]
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    permissions:
+      contents: write
+      packages: read
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+
+    - name: Set up JDK ${{ env.JAVA_VERSION }}
+      uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      with:
+        java-version: ${{ env.JAVA_VERSION }}
+        distribution: ${{ env.JAVA_DISTRIBUTION }}
+
+    - name: Log in to Container Registry
+      uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+      with:
+        registry: ${{ env.REGISTRY }}
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+
+    - name: Collect the files
+      run: |
+        version=${GITHUB_REF_NAME#v}
+        mkdir release
+        # The same JAR that runs in the image, with the dashboard inside
+        container=$(docker create "$REGISTRY/${IMAGE_NAME,,}:$version")
+        docker cp "$container:/app/app.jar" "release/sentinelflow-$version.jar"
+        apps/server/mvnw -B -ntp -q -f clients/java/pom.xml clean package -DskipTests
+        cp clients/java/target/sentinelflow-spring-boot-starter-"$version".jar release/
+        npm pack ./clients/node --pack-destination release
+        pip wheel --no-deps --wheel-dir release ./clients/python
+        cd release
+        sha256sum -- * > SHA256SUMS
+
+    - name: Publish the release
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        version=${GITHUB_REF_NAME#v}
+        awk -v start="## [$version]" 'index($0, "## [") == 1 { on = index($0, start) == 1; next } on' CHANGELOG.md > notes.md
+        # Links to files of the repository only work on the release page with their full address
+        base="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME" perl -pi -e 's{\]\((?!https?:|#)}{]($ENV{base}/}g' notes.md
+        test -s notes.md
+        gh release create "$GITHUB_REF_NAME" --verify-tag --title "SentinelFlow $version" --notes-file notes.md release/*
+
+  quality-gate:
+    name: Quality Gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: [test, dashboard, static-analysis, security-scan, load-test, build-and-push, clients, publish, release]
+    if: always()
+
+    steps:
+    - name: Check quality gate status
+      env:
+        RESULTS: ${{ toJSON(needs) }}
+      run: |
+        {
+          echo "### Quality gate"
+          echo
+          echo "| Job | Result |"
+          echo "| --- | --- |"
+          jq -r 'to_entries[] | "| \(.key) | \(.value.result) |"' <<< "$RESULTS"
+          echo
+          echo "Reports are under [Artifacts]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID#artifacts)."
+        } | tee -a "$GITHUB_STEP_SUMMARY"
+        # A skipped job was not asked for in this kind of run, or needs a job that failed
+        jq -e 'all(.[]; .result == "success" or .result == "skipped")' <<< "$RESULTS" > /dev/null
+
+  # Keeps the numbers behind the README badges on a branch of their own. That branch starts no workflow.
+  badges:
+    name: Coverage Badges
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: [test, dashboard]
+    if: github.ref == 'refs/heads/main' # Never true for a pull request
+    permissions:
+      contents: write
+    concurrency:
+      group: badges
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+    - name: Update the badges branch
+      env:
+        BACKEND: ${{ needs.test.outputs.coverage }}
+        DASHBOARD: ${{ needs.dashboard.outputs.coverage }}
+      run: |
+        badge() {
+          jq -n --arg label "$1" --arg coverage "$2" \
+            '{schemaVersion: 1, $label, message: $coverage,
+              color: (if ($coverage | rtrimstr("%") | tonumber) >= 80 then "brightgreen" else "yellow" end)}'
+        }
+        if git fetch --depth 1 origin badges; then
+          git worktree add -B badges ../badges FETCH_HEAD
+        else
+          git worktree add --orphan -b badges ../badges
+        fi
+        badge "backend coverage" "$BACKEND" > ../badges/backend-coverage.json
+        badge "dashboard coverage" "$DASHBOARD" > ../badges/dashboard-coverage.json
+        cd ../badges
+        git add .
+        if git diff --cached --quiet; then
+          echo "Coverage has not changed"
+          exit
+        fi
+        git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+          commit -m "Coverage of ${GITHUB_SHA::7}"
+        git push origin badges

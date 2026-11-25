@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Findings that were looked at and are not problems. Fix anything else instead of adding it here. -->
+<FindBugsFilter>
+    <!-- Spring hands services to each other. Sharing the same object is the point, a copy would be wrong. -->
+    <Match>
+        <Bug pattern="EI_EXPOSE_REP2"/>
+        <Or>
+            <Field type="io.micrometer.core.instrument.MeterRegistry"/>
+            <Field type="io.sentinelflow.adaptive.AdaptiveLimits"/>
+            <Field type="io.sentinelflow.adaptive.TrafficWatch"/>
+            <Field type="io.sentinelflow.alerts.AlertService"/>
+            <Field type="io.sentinelflow.platform.web.CorsConfigurationProperties"/>
+            <Field type="io.sentinelflow.security.SecurityConfiguration"/>
+            <Field type="io.sentinelflow.geo.CountryRuleService"/>
+            <Field type="io.sentinelflow.history.ReportService"/>
+            <Field type="io.sentinelflow.loadtest.LoadTestService"/>
+            <Field type="io.sentinelflow.monitoring.MetricsService"/>
+            <Field type="io.sentinelflow.ratelimit.CompositeRateLimiterService"/>
+            <Field type="io.sentinelflow.ratelimit.ConfigurationResolver"/>
+            <Field type="io.sentinelflow.ratelimit.InMemoryRateLimiterBackend"/>
+            <Field type="io.sentinelflow.ratelimit.RateLimiterBackend"/>
+            <Field type="io.sentinelflow.ratelimit.RateLimiterConfiguration"/>
+            <Field type="io.sentinelflow.ratelimit.RateLimiterService"/>
+            <Field type="io.sentinelflow.ratelimit.SavedLimits"/>
+            <Field type="io.sentinelflow.ratelimit.SentinelFlowService"/>
+            <Field type="io.sentinelflow.schedule.ScheduleService"/>
+            <Field type="io.sentinelflow.security.ApiKeyRegistry"/>
+            <Field type="io.sentinelflow.security.SecurityFilter"/>
+            <Field type="io.sentinelflow.security.abuse.AbuseMitigationProperties"/>
+            <Field type="io.sentinelflow.security.admin.AdminSecurityProperties"/>
+            <Field type="io.sentinelflow.platform.storage.SharedStore"/>
+            <Field type="org.springframework.data.redis.core.RedisTemplate"/>
+            <Field type="org.springframework.data.redis.core.StringRedisTemplate"/>
+            <Field type="tools.jackson.databind.ObjectMapper"/>
+        </Or>
+    </Match>
+
+    <!-- Spring fills these from application.properties, through the getters and setters. -->
+    <Match>
+        <Bug pattern="EI_EXPOSE_REP,EI_EXPOSE_REP2"/>
+        <Class name="~io\.sentinelflow\.(security\.SecurityConfiguration|security\.abuse\.AbuseMitigationProperties|security\.admin\.AdminSecurityProperties)(\$.*)?"/>
+    </Match>
+
+    <!-- JSON bodies. Each one belongs to a single request and nothing keeps or changes it afterwards. -->
+    <Match>
+        <Bug pattern="EI_EXPOSE_REP,EI_EXPOSE_REP2"/>
+        <Class name="~io\.sentinelflow\.(loadtest\.Benchmark(Request|Response)|ratelimit\.api\.\w+(Request|Response)|ratelimit\.CompositeRateLimitConfig)(\$.*)?"/>
+    </Match>
+
+    <!-- One signing key per start, from SecureRandom. The rule is about java.util.Random in loops. -->
+    <Match>
+        <Bug pattern="DMI_RANDOM_USED_ONLY_ONCE"/>
+        <Class name="io.sentinelflow.security.admin.AdminSecurityProperties"/>
+        <Method name="generateMissingSigningKey"/>
+    </Match>
+</FindBugsFilter>

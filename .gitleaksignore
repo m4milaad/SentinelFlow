@@ -1,0 +1,13 @@
+# Placeholders in old commits that look like credentials. Each line is one exact commit, file, rule and line,
+# so the same text in a new commit is still reported. Never add a real credential: revoke it instead.
+
+# Demo API keys that the server no longer accepts by default
+aa8bda4ad565bbaa1ee4f5aa556e446c016d5511:TROUBLESHOOTING.md:generic-api-key:110
+cb2568f1c543013b03e2a155b5559c363b8c6c31:react-testing-app/.env.example:generic-api-key:5
+fbe81584727cb1177c009f92bc72b72e17c59c31:src/main/resources/application.properties:generic-api-key:52
+# API keys and signing key of the unit tests
+e880377dd712f7085fb10274969eb19840129478:src/test/resources/config/application.properties:generic-api-key:4
+e880377dd712f7085fb10274969eb19840129478:src/test/resources/config/application.properties:generic-api-key:6
+# "dev-password" and "dev-api-key" in the development overlay
+96b2a8780d07e3a9d12d30253200e3b315b0495a:k8s/environments/dev/kustomization.yaml:generic-api-key:50
+96b2a8780d07e3a9d12d30253200e3b315b0495a:k8s/environments/dev/kustomization.yaml:generic-api-key:51

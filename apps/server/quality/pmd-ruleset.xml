@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ruleset name="SentinelFlow" xmlns="http://pmd.sourceforge.net/ruleset/2.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://pmd.sourceforge.net/ruleset/2.0.0 https://pmd.sourceforge.io/ruleset_2_0_0.xsd">
+    <description>PMD's quickstart rules without the ones that do not fit this project.</description>
+
+    <rule ref="rulesets/java/quickstart.xml">
+        <!-- SLF4J placeholders only build the text when the level is on. -->
+        <exclude name="GuardLogStatement"/>
+        <!-- Values that are replaced as a whole and read by many threads. volatile is right for that. -->
+        <exclude name="AvoidUsingVolatile"/>
+        <!-- Jackson needs the empty constructors, a comment in each says nothing new. -->
+        <exclude name="UncommentedEmptyConstructor"/>
+        <!-- Only loopback and the sample addresses of the demo. -->
+        <exclude name="AvoidUsingHardCodedIP"/>
+        <!-- Configured below. -->
+        <exclude name="AssignmentInOperand"/>
+    </rule>
+
+    <rule ref="category/java/errorprone.xml/AssignmentInOperand">
+        <properties>
+            <!-- items[index++] is fine -->
+            <property name="allowIncrementDecrement" value="true"/>
+        </properties>
+    </rule>
+</ruleset>

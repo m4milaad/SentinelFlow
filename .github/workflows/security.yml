@@ -1,0 +1,116 @@
+name: Security
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main, develop ]
+  schedule:
+    - cron: '30 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  codeql:
+    name: CodeQL (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: java-kotlin
+            build-mode: manual
+          - language: javascript-typescript
+            build-mode: none
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+
+    - name: Set up JDK 25
+      if: matrix.language == 'java-kotlin'
+      uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      with:
+        java-version: '25'
+        distribution: temurin
+
+    - name: Cache Maven dependencies
+      if: matrix.language == 'java-kotlin'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.m2
+        key: ${{ runner.os }}-m2-${{ hashFiles('**/pom.xml') }}
+        restore-keys: ${{ runner.os }}-m2
+
+    - name: Start CodeQL
+      uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+      with:
+        languages: ${{ matrix.language }}
+        build-mode: ${{ matrix.build-mode }}
+        queries: security-extended
+        # logback-spring.xml keeps text from callers inside its log entry, for all log calls. CodeQL cannot see that.
+        # LogFormatTest guards it. Remove this filter if logs also go somewhere else.
+        config: |
+          query-filters:
+            - exclude:
+                id: java/log-injection
+
+    - name: Compile
+      if: matrix.build-mode == 'manual'
+      working-directory: apps/server
+      run: ./mvnw -B -ntp clean compile
+
+    # New alerts fail the "Code scanning results" check of the pull request
+    - name: Analyze
+      uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+      with:
+        category: /language:${{ matrix.language }}
+
+  secrets:
+    name: Secret Scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # v8.30.1
+      GITLEAKS: ghcr.io/gitleaks/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+
+    steps:
+    - name: Checkout the whole history
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        fetch-depth: 0
+        persist-credentials: false
+
+    # The whole history takes seconds. The weekly run also looks at all other branches.
+    # Exit code 0: the next step reports the findings and fails. Any other error fails here.
+    - name: Search for credentials
+      env:
+        COMMITS: ${{ github.event_name == 'schedule' && '--all' || 'HEAD' }}
+      run: |
+        mkdir reports
+        docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/repo:ro" -v "$PWD/reports:/reports" "$GITLEAKS" \
+          git /repo --redact --no-banner --log-opts="$COMMITS" --exit-code 0 \
+          --report-format sarif --report-path /reports/gitleaks.sarif
+
+    - name: Fail on findings
+      run: python3 tools/ci/report.py secrets reports/gitleaks.sarif
+
+    - name: Upload the redacted report
+      if: always() && hashFiles('reports/gitleaks.sarif') != ''
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: secret-scan
+        path: reports/gitleaks.sarif
+        retention-days: 14

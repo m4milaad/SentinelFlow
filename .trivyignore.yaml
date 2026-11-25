@@ -1,0 +1,10 @@
+# Findings accepted for a limited time. Each needs a path, a reason and an expiry date: after it the build fails again.
+# They stay visible in the summary of every run. Vulnerabilities belong here only when no update helps.
+misconfigurations:
+  - id: KSV-0053
+    paths:
+      - deploy/kubernetes/base/backup-cronjob.yaml
+    statement: >-
+      The backup job runs redis-cli inside the Redis pod, which needs pods/exec. The role is limited to one namespace,
+      and the file is not part of any overlay.
+    expired_at: 2027-03-26
