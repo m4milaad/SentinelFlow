@@ -142,4 +142,13 @@ class RedisBlockedKeyStoreTest {
         nullTemplateStore.unblockKey("null-redis-key");
         assertFalse(nullTemplateStore.isBlocked("null-redis-key"));
     }
+
+    @Test
+    void isBlocked_KeyBlockedDuringAnOutage_StaysBlockedWhenRedisIsBack() {
+        when(redisTemplate.hasKey(anyString())).thenReturn(false);
+        fallback.blockKey("bad-actor", Duration.ofMinutes(1), "Excessive rate");
+
+        assertTrue(keyStore.isBlocked("bad-actor"));
+        assertFalse(keyStore.isBlocked("someone-else"));
+    }
 }

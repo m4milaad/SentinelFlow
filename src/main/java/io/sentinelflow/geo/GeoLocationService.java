@@ -115,10 +115,6 @@ public class GeoLocationService {
      * Check if an IP address is a local/private address.
      */
     private boolean isLocalIP(String ip) {
-        if (ip == null) {
-            return false;
-        }
-        
         // IPv4 private ranges
         if (ip.startsWith("127.") ||           // Loopback
             ip.startsWith("10.") ||            // Class A private

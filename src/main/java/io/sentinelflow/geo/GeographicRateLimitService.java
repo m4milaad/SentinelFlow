@@ -150,10 +150,7 @@ public class GeographicRateLimitService {
      */
     private Map<String, String> mergeHeaders(Map<String, String> primary, Map<String, String> secondary) {
         if (primary == null) {
-            return secondary != null ? secondary : Map.of();
-        }
-        if (secondary == null) {
-            return primary;
+            return secondary;
         }
         
         Map<String, String> merged = new java.util.HashMap<>(secondary);

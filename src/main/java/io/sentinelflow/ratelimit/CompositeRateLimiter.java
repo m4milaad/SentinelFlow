@@ -53,20 +53,13 @@ public final class CompositeRateLimiter implements RateLimiter {
     @Override
     public boolean tryConsume(int tokens) {
         synchronized (lock) {
-            switch (combinationLogic) {
-                case ALL_MUST_PASS:
-                    return tryConsumeAllMustPass(tokens);
-                case ANY_CAN_PASS:
-                    return tryConsumeAnyCanPass(tokens);
-                case WEIGHTED_AVERAGE:
-                    return tryConsumeWeightedAverage(tokens);
-                case HIERARCHICAL_AND:
-                    return tryConsumeHierarchical(tokens);
-                case PRIORITY_BASED:
-                    return tryConsumePriorityBased(tokens);
-                default:
-                    throw new IllegalStateException("Unknown combination logic: " + combinationLogic);
-            }
+            return switch (combinationLogic) {
+                case ALL_MUST_PASS -> tryConsumeAllMustPass(tokens);
+                case ANY_CAN_PASS -> tryConsumeAnyCanPass(tokens);
+                case WEIGHTED_AVERAGE -> tryConsumeWeightedAverage(tokens);
+                case HIERARCHICAL_AND -> tryConsumeHierarchical(tokens);
+                case PRIORITY_BASED -> tryConsumePriorityBased(tokens);
+            };
         }
     }
     

@@ -165,4 +165,12 @@ class GeoLocationServiceTest {
         GeoLocation location = geoLocationService.detectLocation(ip, new HashMap<>());
         return "LOCAL".equals(location.getCountryCode());
     }
+
+    @Test
+    void recognizesLocalIpv6Addresses() {
+        for (String address : new String[] {"::1", "fc00::1", "fd12:3456::1"}) {
+            assertEquals("LOCAL", geoLocationService.detectLocation(address, Map.of()).getCountryCode(), address);
+        }
+        assertEquals("UNKNOWN", geoLocationService.detectLocation("2001:db8::1", Map.of()).getCountryCode());
+    }
 }

@@ -1,5 +1,7 @@
 package io.sentinelflow.security.admin;
 
+import java.util.List;
+import org.springframework.security.oauth2.jwt.Jwt;
 import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -12,6 +14,7 @@ import org.springframework.test.web.servlet.MvcResult;
 import java.util.Map;
 import java.util.Set;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -82,5 +85,13 @@ class AdminAuthControllerTest {
     void whoami_WithoutToken_ReturnsUnauthorized() throws Exception {
         mockMvc.perform(get("/admin/auth/whoami"))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void whoami_TokenWithoutOptionalClaims_ReturnsEmptyValues() {
+        Jwt jwt = Jwt.withTokenValue("token").header("alg", "none").subject("ops").build();
+
+        assertEquals(Map.of("username", "ops", "roles", List.of(), "issuer", "", "expiresAt", ""),
+            new AdminAuthController(tokenService, null).whoami(jwt).getBody());
     }
 }

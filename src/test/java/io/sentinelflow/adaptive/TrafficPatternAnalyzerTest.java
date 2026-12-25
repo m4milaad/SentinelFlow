@@ -81,4 +81,20 @@ class TrafficPatternAnalyzerTest {
         // Assert
         assertEquals(0.3, pattern.getConfidence()); // Default for no history
     }
+
+    @Test
+    void confidenceGrowsWithTheHistory() {
+        assertEquals(0.3, confidenceAfter(9));
+        assertEquals(0.5, confidenceAfter(10));
+        assertEquals(0.7, confidenceAfter(100));
+        assertEquals(0.85, confidenceAfter(1000));
+    }
+
+    private double confidenceAfter(int events) {
+        String key = "events:" + events;
+        for (int i = 0; i < events; i++) {
+            analyzer.recordTrafficEvent(key, 1, true);
+        }
+        return analyzer.analyzePattern(key).getConfidence();
+    }
 }
