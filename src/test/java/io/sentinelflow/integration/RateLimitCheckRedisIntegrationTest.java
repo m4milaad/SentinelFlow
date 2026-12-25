@@ -145,6 +145,13 @@ class RateLimitCheckRedisIntegrationTest {
         assertEquals(200, check(body));
         assertEquals(429, check(body));
         assertEquals(400, check(body.replace("\"total\"", "\"burst\"")));
+
+        String otherKey = body.replace(key, key + ":x");
+        assertEquals(200, check(otherKey.replace("\"tokens\":1", "\"tokens\":2")));
+        assertTrue(service.removeKey(key));
+        assertFalse(service.removeKey(key));
+        assertEquals(200, check(body));
+        assertEquals(429, check(otherKey));
     }
 
     @Test

@@ -3,7 +3,6 @@ package io.sentinelflow.ratelimit;
 import io.sentinelflow.models.CompositeRateLimitResponse;
 import io.sentinelflow.models.CompositeRateLimitResponse.ComponentResult;
 import io.sentinelflow.models.CompositeRateLimitResponse.CombinationResult;
-import jakarta.annotation.PreDestroy;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -24,11 +23,12 @@ public class CompositeRateLimiterService {
     
     private final RateLimiterService rateLimiterService;
     // Holds the component limiters when Redis is disabled
-    private final InMemoryRateLimiterBackend localBackend = new InMemoryRateLimiterBackend();
+    private final InMemoryRateLimiterBackend localBackend;
     private SentinelFlowService distributedService;
     
-    public CompositeRateLimiterService(RateLimiterService rateLimiterService) {
+    public CompositeRateLimiterService(RateLimiterService rateLimiterService, InMemoryRateLimiterBackend localBackend) {
         this.rateLimiterService = rateLimiterService;
+        this.localBackend = localBackend;
     }
     
     /**
@@ -50,11 +50,6 @@ public class CompositeRateLimiterService {
     @Autowired(required = false)
     public void setDistributedService(SentinelFlowService distributedService) {
         this.distributedService = distributedService;
-    }
-
-    @PreDestroy
-    void shutdown() {
-        localBackend.shutdown();
     }
 
     private CompositeRateLimitResponse check(RateLimiterBackend backend, String key, int tokens,
@@ -119,7 +114,7 @@ public class CompositeRateLimiterService {
                                                        List<CompositeRateLimitConfig.LimitDefinition> limits) {
         List<LimitComponent> components = new ArrayList<>();
         for (CompositeRateLimitConfig.LimitDefinition limit : limits) {
-            RateLimiter rateLimiter = backend.getRateLimiter("composite:" + limit.getName() + ":" + baseKey,
+            RateLimiter rateLimiter = backend.getRateLimiter(RateLimiterBackend.componentPrefix(baseKey) + limit.getName(),
                 new RateLimitConfig(limit.getCapacity(), limit.getRefillRate(), 60_000, limit.getAlgorithm()));
             components.add(new LimitComponent(
                 limit.getName(), rateLimiter, limit.getWeight(), limit.getPriority(), limit.getScope()));

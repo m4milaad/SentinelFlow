@@ -78,9 +78,7 @@ public class SavedLimits {
 
     /** @return whether the key had a limit of its own */
     public boolean removeKey(String key) {
-        boolean existed = configuration.getKeys().containsKey(key);
-        remove(KEYS, key, configuredKeys);
-        return existed;
+        return remove(KEYS, key, configuredKeys);
     }
 
     public void removePattern(String pattern) {
@@ -102,13 +100,17 @@ public class SavedLimits {
         }
     }
 
-    private void remove(String hash, String name, Map<String, KeyConfig> configured) {
+    /** Answers from the store, because another instance may have changed the limit a moment ago. */
+    private boolean remove(String hash, String name, Map<String, KeyConfig> configured) {
+        boolean existed;
         if (configured.containsKey(name)) {
+            existed = !REMOVED.equals(store.entries(hash).get(name));
             store.put(hash, name, REMOVED);
         } else {
-            store.remove(hash, name);
+            existed = store.remove(hash, name);
         }
         load();
+        return existed;
     }
 
     private synchronized void load() {

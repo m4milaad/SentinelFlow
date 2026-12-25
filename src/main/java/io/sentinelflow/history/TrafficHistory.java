@@ -120,10 +120,12 @@ public class TrafficHistory {
             increments.add(new Increment(step.details(bucket), newDetails, step.keep));
         }
         try {
+            lastUsed.forEach((id, at) -> {
+                store.put(LAST_USED, id, at.toString());
+                lastUsed.remove(id, at);
+            });
+            // Last, because a failure after it would count everything again
             store.increment(increments);
-            for (String id : List.copyOf(lastUsed.keySet())) {
-                store.put(LAST_USED, id, lastUsed.remove(id).toString());
-            }
         } catch (DataAccessException e) {
             logger.debug("Traffic history not written, trying again: {}", e.getMessage());
             newTotals.forEach((field, amount) -> totals.merge(field, amount, Long::sum));

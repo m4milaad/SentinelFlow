@@ -19,12 +19,13 @@ class CompositeRateLimiterServiceTest {
     @Mock
     private RateLimiterService rateLimiterService;
     
+    private final InMemoryRateLimiterBackend localBackend = new InMemoryRateLimiterBackend();
     private CompositeRateLimiterService compositeService;
     
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        compositeService = new CompositeRateLimiterService(rateLimiterService);
+        compositeService = new CompositeRateLimiterService(rateLimiterService, localBackend);
     }
     
     @Test
@@ -120,6 +121,27 @@ class CompositeRateLimiterServiceTest {
         assertEquals(2, response.getComponentResults().size());
     }
     
+    @Test
+    @DisplayName("Should reset the components of a removed key and of no other key")
+    void shouldResetComponentsOfARemovedKeyOnly() {
+        RateLimiterService service = new RateLimiterService();
+        service.setLocalBackend(localBackend);
+        CompositeRateLimitConfig config = new CompositeRateLimitConfig(
+            java.util.List.of(new CompositeRateLimitConfig.LimitDefinition(
+                "b:c", RateLimitAlgorithm.FIXED_WINDOW, null, 1, 1, 1.0, 1, null)),
+            CombinationLogic.ALL_MUST_PASS);
+        for (String key : java.util.List.of("a", "a:b")) {
+            assertTrue(compositeService.checkCompositeRateLimit(key, 1, config).isAllowed());
+            assertFalse(compositeService.checkCompositeRateLimit(key, 1, config).isAllowed());
+        }
+
+        assertTrue(service.removeKey("a"));
+        assertFalse(service.removeKey("a"));
+        assertFalse(compositeService.checkCompositeRateLimit("a:b", 1, config).isAllowed());
+        assertTrue(compositeService.checkCompositeRateLimit("a", 1, config).isAllowed());
+        service.shutdown();
+    }
+
     @Test
     @DisplayName("Should identify limiting component when rate limited")
     void shouldIdentifyLimitingComponentWhenRateLimited() {

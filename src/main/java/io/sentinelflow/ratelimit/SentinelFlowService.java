@@ -98,13 +98,16 @@ public class SentinelFlowService {
 
     /**
      * Forget the state of one key in every backend.
+     *
+     * @return whether there was any
      */
-    public void removeKey(String key) {
-        fallbackBackend.remove(key);
+    public boolean removeKey(String key) {
+        boolean removed = fallbackBackend.remove(key);
         try {
-            primaryBackend.remove(key);
+            return primaryBackend.remove(key) || removed;
         } catch (RuntimeException e) {
             logger.warn("Could not remove key {} from Redis: {}", key, e.getMessage());
+            return removed;
         }
     }
 

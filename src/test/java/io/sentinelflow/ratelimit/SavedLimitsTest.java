@@ -68,6 +68,16 @@ class SavedLimitsTest {
     }
 
     @Test
+    void removingReportsWhatAnotherInstanceSavedOrRemoved() {
+        Instance second = new Instance();
+        first.limits.putKey("user:1", limit(100));
+        assertTrue(second.limits.removeKey("user:1"));
+        assertFalse(first.limits.removeKey("user:1"));
+        assertTrue(second.limits.removeKey("fixed"));
+        assertFalse(first.limits.removeKey("fixed"));
+    }
+
+    @Test
     void removedLimitsFromThePropertiesStayRemoved() {
         assertTrue(first.limits.removeKey("fixed"));
         assertFalse(first.limits.removeKey("fixed"));

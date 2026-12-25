@@ -1,5 +1,6 @@
 package io.sentinelflow.ratelimit;
 
+import jakarta.annotation.PreDestroy;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
 
@@ -77,8 +78,9 @@ public class InMemoryRateLimiterBackend implements RateLimiterBackend {
     }
     
     @Override
-    public void remove(String key) {
-        buckets.remove(key);
+    public boolean remove(String key) {
+        String components = RateLimiterBackend.componentPrefix(key);
+        return buckets.keySet().removeIf(name -> name.equals(key) || name.startsWith(components));
     }
 
     @Override
@@ -198,6 +200,7 @@ public class InMemoryRateLimiterBackend implements RateLimiterBackend {
         cleanupExpiredBuckets(buckets, cleanupCounter, lastCleanupTime);
     }
     
+    @PreDestroy
     public void shutdown() {
         cleanupExecutor.shutdown();
         try {

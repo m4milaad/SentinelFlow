@@ -60,14 +60,21 @@ public class RedisRateLimiterBackend implements RateLimiterBackend {
     }
 
     @Override
-    public void remove(String key) {
+    public boolean remove(String key) {
         List<String> keys = new ArrayList<>();
+        List<String> components = new ArrayList<>();
         for (RateLimitAlgorithm algorithm : RateLimitAlgorithm.values()) {
             keys.add(redisKey(key, algorithm));
+            components.add(redisKey(RateLimiterBackend.componentPrefix(key), algorithm));
         }
         keys.add(redisKey(key, RateLimitAlgorithm.COMPOSITE) + ":tokens");
         keys.add(redisKey(key, RateLimitAlgorithm.COMPOSITE) + ":window");
-        redisTemplate.delete(keys);
+        // shortcut: walks all limits, fine for an operator's action. Keep an index if checks ever remove keys
+        try (Cursor<String> stored = scan()) {
+            stored.stream().filter(name -> components.stream().anyMatch(name::startsWith)).forEach(keys::add);
+        }
+        Long removed = redisTemplate.delete(keys);
+        return removed != null && removed > 0;
     }
     
     @Override

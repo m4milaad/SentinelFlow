@@ -25,6 +25,7 @@ public class RateLimiterService {
     private final ScheduledExecutorService cleanupExecutor;
     private final MetricsService metricsService;
     private SentinelFlowService distributedService;
+    private InMemoryRateLimiterBackend localBackend;
     private AdaptiveRateLimitEngine adaptiveEngine;
 
     @Autowired
@@ -103,6 +104,12 @@ public class RateLimiterService {
     @Autowired(required = false)
     public void setDistributedService(SentinelFlowService distributedService) {
         this.distributedService = distributedService;
+    }
+
+    /** Holds the parts of composite limits when Redis is disabled. */
+    @Autowired(required = false)
+    public void setLocalBackend(InMemoryRateLimiterBackend localBackend) {
+        this.localBackend = localBackend;
     }
 
     @Autowired(required = false)
@@ -266,6 +273,9 @@ public class RateLimiterService {
         if (distributedService != null) {
             distributedService.clearAllBuckets();
         }
+        if (localBackend != null) {
+            localBackend.clear();
+        }
         configurationResolver.clearCache();
     }
 
@@ -279,15 +289,19 @@ public class RateLimiterService {
     }
 
     /**
-     * Remove a specific key's bucket.
+     * Remove a specific key's bucket and the parts of its composite limits.
      * @param key the key to remove
      * @return true if the key was removed, false if not found
      */
     public boolean removeKey(String key) {
+        boolean removed = buckets.remove(key) != null;
         if (distributedService != null) {
-            distributedService.removeKey(key);
+            removed |= distributedService.removeKey(key);
         }
-        return buckets.remove(key) != null;
+        if (localBackend != null) {
+            removed |= localBackend.remove(key);
+        }
+        return removed;
     }
 
     /**

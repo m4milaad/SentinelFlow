@@ -6,6 +6,7 @@ import io.sentinelflow.history.TrafficReport.Point;
 import io.sentinelflow.history.TrafficReport.Totals;
 import io.sentinelflow.storage.InMemorySharedStore;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.QueryTimeoutException;
 import tools.jackson.databind.ObjectMapper;
 
 import java.time.Clock;
@@ -25,7 +26,16 @@ class TrafficHistoryTest {
     private static final Instant NOON = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.HOURS);
 
     private Instant now = NOON;
-    private final InMemorySharedStore store = new InMemorySharedStore();
+    private boolean putFails;
+    private final InMemorySharedStore store = new InMemorySharedStore() {
+        @Override
+        public synchronized void put(String hash, String field, String value) {
+            if (putFails) {
+                throw new QueryTimeoutException("down");
+            }
+            super.put(hash, field, value);
+        }
+    };
     private final TrafficHistory history = new TrafficHistory(store, new Clock() {
         @Override
         public ZoneId getZone() {
@@ -67,6 +77,17 @@ class TrafficHistoryTest {
 
         assertEquals(new Totals(8, 1), history.apiKeyTotals(List.of("p1")).get("p1"));
         assertEquals(8, history.apiKeyUsage("p1").stream().mapToLong(Point::allowed).sum());
+    }
+
+    @Test
+    void aFailedWriteIsRepeatedWithoutCountingTwice() {
+        putFails = true;
+        record("user:1", "p1", 3, 1);
+        putFails = false;
+        history.flush();
+        now = now.plusSeconds(10);
+        assertEquals(new Totals(3, 1), history.report(now.minus(Duration.ofMinutes(5)), now).totals());
+        assertEquals(NOON.toString(), history.apiKeysLastUsed().get("p1"));
     }
 
     @Test
