@@ -40,8 +40,8 @@ if ! command -v docker &> /dev/null; then
 fi
 
 JAVA_VERSION=$(java -version 2>&1 | head -n 1 | cut -d'"' -f2 | cut -d'.' -f1)
-if [ "$JAVA_VERSION" -lt 21 ]; then
-    echo -e "${RED}❌ Java 21+ required, found Java ${JAVA_VERSION}${NC}"
+if [ "$JAVA_VERSION" -lt 25 ]; then
+    echo -e "${RED}❌ Java 25+ required, found Java ${JAVA_VERSION}${NC}"
     exit 1
 fi
 
@@ -181,7 +181,7 @@ cat > ${RELEASE_DIR}/DEPLOYMENT.md << 'EOF'
 ### Option 1: JAR File (Recommended for most deployments)
 
 **Prerequisites:**
-- Java 21+
+- Java 25+
 - Redis server
 
 **Steps:**

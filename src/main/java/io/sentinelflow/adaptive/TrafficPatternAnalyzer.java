@@ -25,6 +25,10 @@ public class TrafficPatternAnalyzer {
     private final Map<String, List<TrafficDataPoint>> trafficHistory = new ConcurrentHashMap<>();
     private static final int MAX_HISTORY_SIZE = 10000; // Limit history per key
     
+    void forget(String key) {
+        trafficHistory.remove(key);
+    }
+
     /**
      * Record a traffic event for pattern analysis
      */

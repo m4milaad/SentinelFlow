@@ -2,7 +2,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: rate-limiter
-  namespace: rate-limiter-dev
+  namespace: rate-limiter
 spec:
   replicas: 1
   template:
@@ -30,7 +30,7 @@ spec:
         - name: SPRING_PROFILES_ACTIVE
           value: "dev"
         - name: JAVA_OPTS
-          value: "-Xmx512m -Xms256m -XX:+UseG1GC"
+          value: "-Xmx320m -Xms256m -XX:+UseG1GC"
         resources:
           requests:
             memory: "256Mi"

@@ -20,7 +20,7 @@ import jakarta.validation.constraints.NotBlank;
  */
 @RestController
 @RequestMapping("/api/ratelimit/adaptive")
-@Tag(name = "Adaptive Rate Limiting", description = "Machine learning-driven adaptive rate limit management")
+@Tag(name = "Adaptive Rate Limiting", description = "Rule-based adaptive rate limit management")
 public class AdaptiveRateLimitController {
     
     private static final Logger logger = LoggerFactory.getLogger(AdaptiveRateLimitController.class);

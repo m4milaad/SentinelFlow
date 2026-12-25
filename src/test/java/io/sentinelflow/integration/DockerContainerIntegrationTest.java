@@ -1,11 +1,17 @@
 package io.sentinelflow.integration;
 
+import io.sentinelflow.security.admin.AdminPrincipal;
+import io.sentinelflow.security.admin.AdminRole;
+import io.sentinelflow.security.admin.AdminTokenService;
+import org.springframework.http.HttpHeaders;
+import java.util.Set;
+import org.springframework.beans.factory.annotation.Autowired;
+
 import io.sentinelflow.RedisTestContainerFactory;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.AfterEach;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.resttestclient.TestRestTemplate;
+import io.sentinelflow.TestHttp;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpEntity;
@@ -42,18 +48,16 @@ class DockerContainerIntegrationTest {
     @LocalServerPort
     private int port;
 
-    private TestRestTemplate restTemplate;
+    private final TestHttp restTemplate = new TestHttp();
+
+    @Autowired
+    private AdminTokenService tokenService;
 
     @DynamicPropertySource
     static void configureProperties(DynamicPropertyRegistry registry) {
         registry.add("spring.data.redis.host", redis::getHost);
         registry.add("spring.data.redis.port", redis::getFirstMappedPort);
         registry.add("ratelimiter.redis.enabled", () -> "true");
-    }
-
-    @BeforeEach
-    void setUp() {
-        restTemplate = new TestRestTemplate();
     }
 
     @Test
@@ -156,7 +160,9 @@ class DockerContainerIntegrationTest {
             Map<String, Object> request
     ) {
         HttpMethod method = request == null ? HttpMethod.GET : HttpMethod.POST;
-        HttpEntity<Map<String, Object>> entity = request == null ? null : new HttpEntity<>(request);
+        HttpHeaders headers = new HttpHeaders();
+        headers.setBearerAuth(tokenService.issueToken(new AdminPrincipal("viewer", Set.of(AdminRole.VIEWER), null)));
+        HttpEntity<Map<String, Object>> entity = new HttpEntity<>(request, headers);
         return restTemplate.exchange(url, method, entity, MAP_RESPONSE);
     }
 }

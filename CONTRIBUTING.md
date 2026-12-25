@@ -6,7 +6,7 @@ Thank you for your interest in contributing to the SentinelFlow! We welcome cont
 
 1. **Fork** the repository
 2. **Clone** your fork: `git clone https://github.com/your-username/sentinelflow.git`
-3. **Install** Java 21 and Docker
+3. **Install** Java 25 and Docker
 4. **Run tests**: `./mvnw test`
 5. **Start contributing**!
 
@@ -29,7 +29,7 @@ This project follows the [Contributor Covenant Code of Conduct](https://www.cont
 
 ### Prerequisites
 
-- **Java 21+** (OpenJDK recommended)
+- **Java 25+** (OpenJDK recommended)
 - **Docker** (for integration tests and Redis)
 - **Git** for version control
 - **IDE** with Java support (IntelliJ IDEA, VS Code, Eclipse)
@@ -41,7 +41,7 @@ This project follows the [Contributor Covenant Code of Conduct](https://www.cont
 git clone https://github.com/your-username/sentinelflow.git
 cd sentinelflow
 
-# Verify Java 21
+# Verify Java 25
 java -version
 
 # Run initial build

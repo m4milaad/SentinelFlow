@@ -31,19 +31,20 @@ curl -X POST http://localhost:8080/api/ratelimit/check \
   -H "CF-IPCountry: US" \
   -H "CF-IPContinent: NA" \
   -H "Content-Type: application/json" \
-  -d '{"key":"api:user:123","tokens":1}'
+  -d '{"key":"api:user:123", "apiKey": "your-api-key","tokens":1}'
 
 # With AWS CloudFront headers  
 curl -X POST http://localhost:8080/api/ratelimit/check \
   -H "CloudFront-Viewer-Country: DE" \
   -H "Content-Type: application/json" \
-  -d '{"key":"api:user:123","tokens":1}'
+  -d '{"key":"api:user:123", "apiKey": "your-api-key","tokens":1}'
 
 # With explicit client info
 curl -X POST http://localhost:8080/api/ratelimit/check \
   -H "Content-Type: application/json" \
   -d '{
     "key":"api:user:123",
+    "apiKey": "your-api-key",
     "tokens":1,
     "clientInfo": {
       "sourceIP": "92.168.1.100",
@@ -57,10 +58,10 @@ curl -X POST http://localhost:8080/api/ratelimit/check \
 
 ```bash
 # View current rules
-curl http://localhost:8080/api/ratelimit/geographic/rules
+curl -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/ratelimit/geographic/rules
 
 # Add a new rule
-curl -X POST http://localhost:8080/api/ratelimit/geographic/rules \
+curl -H "Authorization: Bearer $TOKEN" -X POST http://localhost:8080/api/ratelimit/geographic/rules \
   -H "Content-Type: application/json" \
   -d '{
     "id": "eu-gdpr",
@@ -76,7 +77,7 @@ curl -X POST http://localhost:8080/api/ratelimit/geographic/rules \
   }'
 
 # Test geographic detection
-curl "http://localhost:8080/api/ratelimit/geographic/detect?sourceIP=92.168.1.100"
+curl -H "Authorization: Bearer $TOKEN" "http://localhost:8080/api/ratelimit/geographic/detect?sourceIP=92.168.1.100"
 ```
 
 ## Architecture
@@ -301,7 +302,7 @@ ratelimiter.geographic.vpn-detection.strict-mode=false
 
 ```bash
 # View geographic statistics
-curl http://localhost:8080/api/ratelimit/geographic/stats
+curl -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/ratelimit/geographic/stats
 
 # Prometheus metrics (when enabled)
 curl http://localhost:8080/actuator/prometheus | grep geo
@@ -352,14 +353,14 @@ curl http://localhost:8080/actuator/prometheus | grep geo
 
 ```bash
 # Test geographic detection
-curl "http://localhost:8080/api/ratelimit/geographic/detect" \
+curl -H "Authorization: Bearer $TOKEN" "http://localhost:8080/api/ratelimit/geographic/detect" \
   -H "CF-IPCountry: US"
 
 # Clear caches if rules aren't updating
-curl -X POST http://localhost:8080/api/ratelimit/geographic/cache/clear
+curl -H "Authorization: Bearer $TOKEN" -X POST http://localhost:8080/api/ratelimit/geographic/cache/clear
 
 # View all current rules
-curl http://localhost:8080/api/ratelimit/geographic/rules
+curl -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/ratelimit/geographic/rules
 ```
 
 ## Use Cases
@@ -427,13 +428,13 @@ POST /api/ratelimit/check
 3. **Add geographic rules gradually**:
    ```bash
    # Start with high-priority rules for specific regions
-   curl -X POST /api/ratelimit/geographic/rules -d '{...}'
+   curl -H "Authorization: Bearer $TOKEN" -X POST /api/ratelimit/geographic/rules -d '{...}'
    ```
 
 4. **Monitor and adjust**:
    ```bash
    # Track geographic statistics 
-   curl /api/ratelimit/geographic/stats
+   curl -H "Authorization: Bearer $TOKEN" /api/ratelimit/geographic/stats
    ```
 
 ### Best Practices

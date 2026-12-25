@@ -15,7 +15,7 @@ import java.util.List;
 @ConfigurationProperties(prefix = "sentinel.abuse-mitigation")
 public class AbuseMitigationProperties {
 
-    private boolean enabled = true;
+    private boolean enabled = false;
 
     private List<PolicyDefinition> policies = new ArrayList<>();
 

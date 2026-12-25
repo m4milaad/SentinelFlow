@@ -190,7 +190,7 @@ curl -X POST http://localhost:8080/api/benchmark/run \
 ### Redis Level
 
 - [ ] **Redis Memory**: Configure `maxmemory` and eviction policies
-- [ ] **Persistence**: Consider disabling persistence for rate limiting data
+- [ ] **Persistence**: Keep it on, API keys, limits, schedules and history are stored in Redis
 - [ ] **Network**: Use Redis in same data center/availability zone
 - [ ] **Clustering**: Consider Redis cluster for horizontal scaling
 
@@ -232,7 +232,7 @@ net.ipv4.tcp_max_syn_backlog = 65535
 curl http://localhost:8080/actuator/health
 
 # Metrics
-curl http://localhost:8080/actuator/metrics
+curl http://localhost:8080/actuator/prometheus
 
 # Benchmark health
 curl http://localhost:8080/api/benchmark/health

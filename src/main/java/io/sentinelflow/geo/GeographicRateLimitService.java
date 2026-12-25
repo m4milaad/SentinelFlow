@@ -75,26 +75,16 @@ public class GeographicRateLimitService {
             // 3. Apply geographic rate limiting using geographic-aware key
             String geographicKey = createGeographicKey(key, geoLocation);
             
-            // Set geographic context for configuration resolution
-            GeographicAwareConfigurationResolver.setGeographicContext(geoLocation);
-            
-            try {
-                boolean allowed = rateLimiterService.isAllowed(geographicKey, tokens);
-                
-                String appliedRule = String.format("geo:%s:%s", 
-                                                 geoLocation.getCountryCode(), 
-                                                 geoLocation.getComplianceZone());
-                
-                long processingTime = System.currentTimeMillis() - startTime;
-                logger.debug("Geographic rate limiting completed in {}ms for key: {} location: {} allowed: {}", 
-                            processingTime, key, geoLocation.getCountryCode(), allowed);
-                
-                return new GeographicRateLimitResponse(key, tokens, allowed, geoLocation, appliedRule, geographicConfig);
-            } finally {
-                // Always clear geographic context
-                GeographicAwareConfigurationResolver.clearGeographicContext();
-            }
-            
+            boolean allowed = rateLimiterService.isAllowed(geographicKey, tokens, geographicConfig);
+            String appliedRule = String.format("geo:%s:%s",
+                                             geoLocation.getCountryCode(),
+                                             geoLocation.getComplianceZone());
+
+            long processingTime = System.currentTimeMillis() - startTime;
+            logger.debug("Geographic rate limiting completed in {}ms for key: {} location: {} allowed: {}",
+                        processingTime, key, geoLocation.getCountryCode(), allowed);
+
+            return new GeographicRateLimitResponse(key, tokens, allowed, geoLocation, appliedRule, geographicConfig);
         } catch (Exception e) {
             logger.error("Error in geographic rate limiting for key: {} IP: {}", key, sourceIP, e);
             // Fallback to standard rate limiting on error
@@ -108,21 +98,27 @@ public class GeographicRateLimitService {
     public GeographicRateLimitResponse checkGeographicRateLimit(RateLimitRequest request, 
                                                               String sourceIP, 
                                                               Map<String, String> headers) {
-        // Extract geographic information from request if provided
-        if (request.getClientInfo() != null) {
-            // Use provided client info to override/supplement detection
-            String requestSourceIP = request.getClientInfo().getSourceIP();
-            if (requestSourceIP != null && !requestSourceIP.trim().isEmpty()) {
-                sourceIP = requestSourceIP;
-            }
-            
-            // Merge provided headers with request headers
-            if (request.getClientInfo().getHeaders() != null) {
-                headers = mergeHeaders(headers, request.getClientInfo().getHeaders());
-            }
-        }
-        
-        return checkGeographicRateLimit(request.getKey(), sourceIP, request.getTokens(), headers);
+        return checkGeographicRateLimit(request.getKey(), sourceIP(request, sourceIP), request.getTokens(),
+                                        headers(request, headers));
+    }
+
+    /**
+     * Whether a geographic rule covers this request. Uses no tokens, unlike checkGeographicRateLimit.
+     */
+    public boolean hasApplicableRule(RateLimitRequest request, String sourceIP, Map<String, String> headers) {
+        GeoLocation location = geoLocationService.detectLocation(sourceIP(request, sourceIP), headers(request, headers));
+        return location != null && geographicConfigResolver.resolveGeographicConfig(request.getKey(), location) != null;
+    }
+
+    private String sourceIP(RateLimitRequest request, String connectionIP) {
+        RateLimitRequest.ClientInfo client = request.getClientInfo();
+        return client != null && client.getSourceIP() != null && !client.getSourceIP().isBlank()
+            ? client.getSourceIP() : connectionIP;
+    }
+
+    private Map<String, String> headers(RateLimitRequest request, Map<String, String> headers) {
+        return request.getClientInfo() != null && request.getClientInfo().getHeaders() != null
+            ? mergeHeaders(headers, request.getClientInfo().getHeaders()) : headers;
     }
 
     /**

@@ -1,10 +1,13 @@
 package io.sentinelflow.ratelimit;
 
 import io.sentinelflow.schedule.ScheduleManagerService;
+import io.sentinelflow.util.WildcardPatternMatcher;
 import org.springframework.stereotype.Service;
 import org.springframework.beans.factory.annotation.Autowired;
 
+import java.util.Comparator;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -19,7 +22,9 @@ public class ConfigurationResolver {
     private ScheduleManagerService scheduleManager;
     
     // Cache for resolved configurations to avoid repeated pattern matching
-    private final ConcurrentHashMap<String, RateLimitConfig> configCache = new ConcurrentHashMap<>();
+    private static final int MAX_CACHE_SIZE = 10_000;
+    // Replaced when limits change, so a request that still read the old ones cannot cache them
+    private volatile ConcurrentHashMap<String, RateLimitConfig> configCache = new ConcurrentHashMap<>();
     
     @Autowired
     public ConfigurationResolver(RateLimiterConfiguration configuration) {
@@ -40,7 +45,7 @@ public class ConfigurationResolver {
      * Order of precedence:
      * 1. Active scheduled overrides (highest priority)
      * 2. Exact key match in per-key overrides
-     * 3. Pattern match in pattern configurations (first match wins)
+     * 3. Pattern match in pattern configurations (the longest matching pattern wins)
      * 4. Default configuration
      */
     public RateLimitConfig resolveConfig(String key) {
@@ -53,15 +58,19 @@ public class ConfigurationResolver {
         }
         
         // 2. Check cache
-        RateLimitConfig cached = configCache.get(key);
+        ConcurrentHashMap<String, RateLimitConfig> cache = configCache;
+        RateLimitConfig cached = cache.get(key);
         if (cached != null) {
             return cached;
         }
         
         RateLimitConfig resolved = doResolveConfig(key);
         
-        // Cache the resolved configuration
-        configCache.put(key, resolved);
+        // Cache the resolved configuration. Keys come from callers, so the cache must not grow without limit.
+        if (cache.size() >= MAX_CACHE_SIZE) {
+            cache.clear();
+        }
+        cache.put(key, resolved);
         
         return resolved;
     }
@@ -73,12 +82,14 @@ public class ConfigurationResolver {
             return createConfig(keyConfig);
         }
         
-        // 2. Check pattern matches
-        for (Map.Entry<String, RateLimiterConfiguration.KeyConfig> entry : configuration.getPatterns().entrySet()) {
-            String pattern = entry.getKey();
-            if (matchesPattern(key, pattern)) {
-                return createConfig(entry.getValue());
-            }
+        // 2. Check pattern matches: the longest pattern is the most specific one
+        Optional<Map.Entry<String, RateLimiterConfiguration.KeyConfig>> match =
+            configuration.getPatterns().entrySet().stream()
+                .filter(entry -> matchesPattern(key, entry.getKey()))
+                .max(Comparator.comparingInt((Map.Entry<String, RateLimiterConfiguration.KeyConfig> entry) ->
+                    entry.getKey().length()).thenComparing(Map.Entry::getKey));
+        if (match.isPresent()) {
+            return createConfig(match.get().getValue());
         }
         
         // 3. Return default configuration
@@ -107,41 +118,19 @@ public class ConfigurationResolver {
      * - "user:*" matches "user:123", "user:abc", etc.
      * - "*:admin" matches "user:admin", "system:admin", etc.
      * - "api:v1:*" matches "api:v1:users", "api:v1:orders", etc.
+     * Delegates to a linear-time matcher instead of compiling
+     * user-controlled patterns into a regex, which avoids a regular
+     * expression / ReDoS injection risk (CWE-400).
      */
     private boolean matchesPattern(String key, String pattern) {
-        if (pattern.equals("*")) {
-            return true;
-        }
-        
-        if (!pattern.contains("*")) {
-            return key.equals(pattern);
-        }
-        
-        // Convert pattern to regex: escape special chars except *, then replace * with .*
-        String regex = pattern
-            .replace("\\", "\\\\")
-            .replace(".", "\\.")
-            .replace("+", "\\+")
-            .replace("?", "\\?")
-            .replace("^", "\\^")
-            .replace("$", "\\$")
-            .replace("|", "\\|")
-            .replace("(", "\\(")
-            .replace(")", "\\)")
-            .replace("[", "\\[")
-            .replace("]", "\\]")
-            .replace("{", "\\{")
-            .replace("}", "\\}")
-            .replace("*", ".*");
-            
-        return key.matches("^" + regex + "$");
+        return WildcardPatternMatcher.matches(key, pattern);
     }
     
     /**
      * Clear the configuration cache. Useful when configuration is updated.
      */
     public void clearCache() {
-        configCache.clear();
+        configCache = new ConcurrentHashMap<>();
     }
     
     /**

@@ -1,9 +1,7 @@
 package io.sentinelflow.ratelimit;
 
 import org.springframework.data.redis.core.RedisTemplate;
-import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.data.redis.core.script.RedisScript;
-import org.springframework.core.io.ClassPathResource;
 
 import java.util.Collections;
 import java.util.List;
@@ -13,13 +11,14 @@ import java.util.List;
  * Uses Lua scripts for atomic operations.
  */
 public class RedisFixedWindow implements RateLimiter {
+
+    private static final RedisScript<List<Object>> SCRIPT = RedisScriptResultTypes.load("scripts/fixed-window.lua");
     
     private final String key;
     private final int capacity;
     private final int refillRate; // For compatibility
     private final long windowDurationMs;
     private final RedisTemplate<String, Object> redisTemplate;
-    private final RedisScript<List<Object>> fixedWindowScript;
     
     public RedisFixedWindow(String key, int capacity, int refillRate, RedisTemplate<String, Object> redisTemplate) {
         this(key, capacity, refillRate, 60000, redisTemplate); // Default 1-minute window
@@ -31,12 +30,6 @@ public class RedisFixedWindow implements RateLimiter {
         this.refillRate = refillRate;
         this.windowDurationMs = windowDurationMs;
         this.redisTemplate = redisTemplate;
-        
-        // Load Lua script
-        DefaultRedisScript<List<Object>> script = new DefaultRedisScript<>();
-        script.setLocation(new ClassPathResource("scripts/fixed-window.lua"));
-        script.setResultType(RedisScriptResultTypes.objectList());
-        this.fixedWindowScript = script;
     }
     
     @Override
@@ -48,7 +41,7 @@ public class RedisFixedWindow implements RateLimiter {
         try {
             long currentTime = System.currentTimeMillis();
             List<?> result = redisTemplate.execute(
-                fixedWindowScript,
+                SCRIPT,
                 Collections.singletonList(key),
                 capacity, windowDurationMs, tokens, currentTime
             );
@@ -59,10 +52,10 @@ public class RedisFixedWindow implements RateLimiter {
                 return success != null && success.intValue() == 1;
             }
             
-            return false;
+            throw new IllegalStateException("Empty reply from Redis");
         } catch (Exception e) {
-            // In case of Redis failure, fail closed (deny request)
-            return false;
+            // Let the caller fall back to the in-memory limiter
+            throw new RuntimeException("Redis operation failed", e);
         }
     }
     
@@ -71,7 +64,7 @@ public class RedisFixedWindow implements RateLimiter {
         try {
             long currentTime = System.currentTimeMillis();
             List<?> result = redisTemplate.execute(
-                fixedWindowScript,
+                SCRIPT,
                 Collections.singletonList(key),
                 capacity, windowDurationMs, 0, currentTime // 0 tokens = query only
             );
@@ -103,7 +96,7 @@ public class RedisFixedWindow implements RateLimiter {
         try {
             long currentTime = System.currentTimeMillis();
             List<?> result = redisTemplate.execute(
-                fixedWindowScript,
+                SCRIPT,
                 Collections.singletonList(key),
                 capacity, windowDurationMs, 0, currentTime // 0 tokens = query only
             );
@@ -134,7 +127,7 @@ public class RedisFixedWindow implements RateLimiter {
         try {
             long currentTime = System.currentTimeMillis();
             List<?> result = redisTemplate.execute(
-                fixedWindowScript,
+                SCRIPT,
                 Collections.singletonList(key),
                 capacity, windowDurationMs, 0, currentTime // 0 tokens = query only
             );

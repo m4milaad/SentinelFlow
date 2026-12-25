@@ -1,9 +1,16 @@
 package io.sentinelflow.models;
 
+import io.sentinelflow.ratelimit.RateLimitAlgorithm;
+import jakarta.validation.constraints.Min;
+
 public class DefaultConfigRequest {
+    @Min(1)
     private Integer capacity;
+    @Min(1)
     private Integer refillRate;
+    @Min(1000)
     private Long cleanupIntervalMs;
+    private RateLimitAlgorithm algorithm;
 
     public DefaultConfigRequest() {}
 
@@ -27,6 +34,14 @@ public class DefaultConfigRequest {
 
     public void setRefillRate(Integer refillRate) {
         this.refillRate = refillRate;
+    }
+
+    public RateLimitAlgorithm getAlgorithm() {
+        return algorithm;
+    }
+
+    public void setAlgorithm(RateLimitAlgorithm algorithm) {
+        this.algorithm = algorithm;
     }
 
     public Long getCleanupIntervalMs() {

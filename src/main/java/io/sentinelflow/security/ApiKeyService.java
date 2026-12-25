@@ -1,18 +1,37 @@
 package io.sentinelflow.security;
 
 import io.sentinelflow.config.SecurityConfiguration;
+import jakarta.annotation.PostConstruct;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.List;
+import java.util.stream.IntStream;
+
 @Service
 public class ApiKeyService {
 
+    private static final Logger logger = LoggerFactory.getLogger(ApiKeyService.class);
+
     private final SecurityConfiguration securityConfiguration;
+    private final ApiKeyRegistry registry;
 
     @Autowired
-    public ApiKeyService(SecurityConfiguration securityConfiguration) {
+    public ApiKeyService(SecurityConfiguration securityConfiguration, ApiKeyRegistry registry) {
         this.securityConfiguration = securityConfiguration;
+        this.registry = registry;
+    }
+
+    @PostConstruct
+    void warnIfNoKeys() {
+        if (isApiKeyRequired() && securityConfiguration.getApiKeys().getValidKeys().isEmpty()) {
+            logger.warn("API_KEYS is empty: rate limit checks get 401 unless they use an API key made in the dashboard.");
+        }
     }
 
     /**
@@ -29,7 +48,36 @@ public class ApiKeyService {
             return false; // API key is required when enabled
         }
 
-        return securityConfiguration.getApiKeys().getValidKeys().contains(apiKey);
+        // Compare in constant time so response timing does not leak the key.
+        byte[] candidate = apiKey.getBytes(StandardCharsets.UTF_8);
+        boolean valid = false;
+        for (String validKey : securityConfiguration.getApiKeys().getValidKeys()) {
+            valid |= MessageDigest.isEqual(validKey.getBytes(StandardCharsets.UTF_8), candidate);
+        }
+        return valid || registry.find(apiKey) != null;
+    }
+
+    /** The id to record a caller under, or null without a valid API key. Never the secret itself. */
+    public String idOf(String apiKey) {
+        if (!StringUtils.hasText(apiKey)) {
+            return null;
+        }
+        ApiKey managed = registry.find(apiKey);
+        if (managed != null) {
+            return managed.id();
+        }
+        int position = securityConfiguration.getApiKeys().getValidKeys().indexOf(apiKey);
+        return position >= 0 ? configuredId(position) : null;
+    }
+
+    /** Ids for the keys from API_KEYS, in their order. */
+    public List<String> configuredIds() {
+        return IntStream.range(0, securityConfiguration.getApiKeys().getValidKeys().size())
+            .mapToObj(ApiKeyService::configuredId).toList();
+    }
+
+    private static String configuredId(int position) {
+        return "configured-" + (position + 1);
     }
 
     /**

@@ -32,13 +32,15 @@ on:
 env:
   REGISTRY: ghcr.io
   IMAGE_NAME: ${{ github.repository }}
-  JAVA_VERSION: '21'
+  JAVA_VERSION: '25'
   JAVA_DISTRIBUTION: 'temurin'
 
 jobs:
   test:
     name: Test & Code Coverage
     runs-on: ubuntu-latest
+    env:
+      HAS_CODECOV: ${{ secrets.CODECOV_TOKEN != '' }}
     
     services:
       redis:
@@ -86,6 +88,10 @@ jobs:
       working-directory: examples/web-dashboard
       run: npm audit --audit-level=low
 
+    - name: Type-check dashboard
+      working-directory: examples/web-dashboard
+      run: npx tsc -p tsconfig.app.json --noEmit
+
     - name: Lint dashboard
       working-directory: examples/web-dashboard
       run: npm run lint
@@ -101,6 +107,7 @@ jobs:
       run: ./mvnw jacoco:check
 
     - name: Upload coverage results to Codecov
+      if: env.HAS_CODECOV == 'true'
       uses: codecov/codecov-action@fb8b3582c8e4def4969c97caa2f19720cb33a72f # v7.0.0
       with:
         files: ./target/site/jacoco/jacoco.xml
@@ -160,8 +167,10 @@ jobs:
         path: target/spotbugsXml.xml
 
   security-scan:
-    name: Snyk Security Scanning
+    name: Dependency Security Scanning
     runs-on: ubuntu-latest
+    env:
+      HAS_SNYK: ${{ secrets.SNYK_TOKEN != '' }}
     needs: test
     if: >-
       github.event_name == 'push' ||
@@ -193,23 +202,28 @@ jobs:
         key: ${{ runner.os }}-m2-${{ hashFiles('**/pom.xml') }}
         restore-keys: ${{ runner.os }}-m2
         
-    - name: Install Snyk CLI
-      run: npm install --global snyk@1.1306.1
+    # Snyk needs an account. Without its token Trivy guards the same dependencies.
+    - name: Scan dependencies with Trivy
+      if: env.HAS_SNYK != 'true'
+      uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+      with:
+        scan-type: fs
+        scan-ref: .
+        scanners: vuln
+        severity: 'UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL'
+        ignore-unfixed: true
+        exit-code: '1'
 
-    - name: Verify Snyk authentication
-      env:
-        SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
-      run: |
-        if [ -z "$SNYK_TOKEN" ]; then
-          echo "::error::SNYK_TOKEN is required for dependency vulnerability scanning"
-          exit 1
-        fi
+    - name: Install Snyk CLI
+      if: env.HAS_SNYK == 'true'
+      run: npm install --global snyk@1.1306.1
 
     - name: Prepare security reports
       run: mkdir -p target/security-reports
 
     - name: Scan Maven dependencies with Snyk
       id: snyk-maven
+      if: env.HAS_SNYK == 'true'
       continue-on-error: true
       env:
         SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
@@ -227,6 +241,7 @@ jobs:
 
     - name: Scan dashboard dependencies with Snyk
       id: snyk-dashboard
+      if: env.HAS_SNYK == 'true'
       continue-on-error: true
       working-directory: examples/web-dashboard
       env:
@@ -256,7 +271,7 @@ jobs:
         if-no-files-found: warn
 
     - name: Enforce Snyk security gate
-      if: always()
+      if: always() && env.HAS_SNYK == 'true'
       run: |
         if [[ "${{ steps.snyk-maven.outcome }}" != "success" ]]; then
           echo "::error::Snyk found Maven vulnerabilities, or the Maven scan failed"
@@ -308,34 +323,34 @@ jobs:
         echo $! > app.pid
         sleep 30  # Wait for application to start
       env:
-        SPRING_PROFILES_ACTIVE: test
+        API_KEYS: api-key-1
+        ADMIN_PASSWORD: load-test-only
         
     - name: Wait for application readiness
       run: |
         timeout 60 bash -c 'until curl -f http://localhost:8080/actuator/health; do sleep 2; done'
+        token=$(curl -sf -X POST http://localhost:8080/admin/auth/token \
+          -H "Content-Type: application/json" \
+          -d '{"username":"admin","password":"load-test-only"}' | jq -er .token)
+        echo "::add-mask::$token"
+        echo "LOAD_TEST_ADMIN_TOKEN=$token" >> "$GITHUB_ENV"
         
     - name: Run basic load test
       run: |
-        ./mvnw gatling:test -Dgatling.simulationClass=io.sentinelflow.loadtest.BasicLoadTest
-      env:
-        LOAD_TEST_BASE_URL: http://localhost:8080
-        LOAD_TEST_DURATION: 30
-        LOAD_TEST_MAX_USERS: 25
-        LOAD_TEST_RESPONSE_TIME_THRESHOLD: 1000
-        LOAD_TEST_SUCCESS_RATE_THRESHOLD: 90.0
+        ./mvnw gatling:test -Dgatling.simulationClass=io.sentinelflow.loadtest.BasicLoadTest \
+          -Dload.test.duration=30 -Dload.test.maxUsers=25 \
+          -Dload.test.responseTime.threshold=1000 -Dload.test.successRate.threshold=90.0
         
     - name: Run stress test (on main branch only)
       if: github.ref == 'refs/heads/main'
       run: |
-        ./mvnw gatling:test -Dgatling.simulationClass=io.sentinelflow.loadtest.StressTest
-      env:
-        STRESS_TEST_BASE_URL: http://localhost:8080
-        STRESS_TEST_DURATION: 60
-        STRESS_TEST_MAX_USERS: 50
+        ./mvnw gatling:test -Dgatling.simulationClass=io.sentinelflow.loadtest.StressTest \
+          -Dstress.test.duration=60 -Dstress.test.maxUsers=50
         
     - name: Store performance baseline
       run: |
-        curl -X POST http://localhost:8080/api/performance/baseline \
+        curl -f -X POST http://localhost:8080/api/performance/baseline \
+          -H "Authorization: Bearer $LOAD_TEST_ADMIN_TOKEN" \
           -H "Content-Type: application/json" \
           -d '{
             "testName": "CI-BasicLoadTest",

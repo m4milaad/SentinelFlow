@@ -11,6 +11,9 @@ import scala.concurrent.duration._
 class BasicLoadTest extends Simulation {
 
   // HTTP configuration
+  // The server must accept the API key "api-key-1". LOAD_TEST_ADMIN_TOKEN comes from POST /admin/auth/token.
+  val adminToken = "Bearer " + sys.env.getOrElse("LOAD_TEST_ADMIN_TOKEN", "")
+
   val httpProtocol = http
     .baseUrl(System.getProperty("load.test.baseUrl", "http://localhost:8080"))
     .acceptHeader("application/json")
@@ -32,7 +35,7 @@ class BasicLoadTest extends Simulation {
   val rateLimitScenario = scenario("Rate Limit Test")
     .exec(http("rate-limit-check")
       .post("/api/ratelimit/check")
-      .body(StringBody("""{"key": "load-test-${__gatlingUserId()}-${__counter()}", "tokens": 1}""")).asJson
+      .body(StringBody("""{"key": "load-test-#{randomUuid()}", "tokens": 1, "apiKey": "api-key-1"}""")).asJson
       .check(status.in(200, 429))
       .check(jsonPath("$.allowed").exists))
 
@@ -40,6 +43,7 @@ class BasicLoadTest extends Simulation {
   val benchmarkScenario = scenario("Benchmark Test")
     .exec(http("benchmark-run")
       .post("/api/benchmark/run")
+      .header("Authorization", adminToken)
       .body(StringBody("""{
         "concurrentThreads": 5,
         "requestsPerThread": 50,
@@ -54,9 +58,10 @@ class BasicLoadTest extends Simulation {
   // Metrics collection scenario
   val metricsScenario = scenario("Metrics Collection")
     .exec(http("metrics-check")
-      .get("/actuator/metrics")
+      .get("/actuator/prometheus")
+      .header("Accept", "text/plain")
       .check(status.is(200))
-      .check(jsonPath("$.names").exists))
+      .check(substring("sentinel_active_keys")))
 
   // Performance thresholds for assertions
   val responseTimeThreshold = Integer.getInteger("load.test.responseTime.threshold", 500).intValue

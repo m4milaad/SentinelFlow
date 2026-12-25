@@ -18,7 +18,7 @@ ratelimiter.adaptive.enabled=true
 for i in {1..100}; do
   curl -X POST http://localhost:8080/api/ratelimit/check \
     -H "Content-Type: application/json" \
-    -d '{"key":"api:test","tokens":1}'
+    -d '{"key":"api:test", "apiKey": "your-api-key","tokens":1}'
   sleep 0.1
 done
 ```
@@ -26,7 +26,7 @@ done
 ### 3. Check Adaptive Status
 
 ```bash
-curl http://localhost:8080/api/ratelimit/adaptive/api:test/status | jq
+curl -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/ratelimit/adaptive/api:test/status | jq
 ```
 
 Response:
@@ -58,7 +58,7 @@ Note: Initially in STATIC mode because we need more data for learning.
 
 ```bash
 # Step 1: Configure base limits for checkout API
-curl -X POST http://localhost:8080/api/ratelimit/config/keys/api:checkout \
+curl -H "Authorization: Bearer $TOKEN" -X POST http://localhost:8080/api/ratelimit/config/keys/api:checkout \
   -H "Content-Type: application/json" \
   -d '{
     "capacity": 1000,
@@ -69,7 +69,7 @@ curl -X POST http://localhost:8080/api/ratelimit/config/keys/api:checkout \
 for i in {1..200}; do
   curl -X POST http://localhost:8080/api/ratelimit/check \
     -H "Content-Type: application/json" \
-    -d '{"key":"api:checkout","tokens":1}' &
+    -d '{"key":"api:checkout", "apiKey": "your-api-key","tokens":1}' &
   sleep 0.05
 done
 wait
@@ -81,13 +81,13 @@ sleep 300
 for i in {1..500}; do
   curl -X POST http://localhost:8080/api/ratelimit/check \
     -H "Content-Type: application/json" \
-    -d '{"key":"api:checkout","tokens":1}' &
+    -d '{"key":"api:checkout", "apiKey": "your-api-key","tokens":1}' &
   sleep 0.02
 done
 wait
 
 # Step 5: Check adaptive response
-curl http://localhost:8080/api/ratelimit/adaptive/api:checkout/status | jq
+curl -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/ratelimit/adaptive/api:checkout/status | jq
 
 # Expected: System detects increasing trend and may recommend higher limits
 ```
@@ -98,7 +98,7 @@ curl http://localhost:8080/api/ratelimit/adaptive/api:checkout/status | jq
 
 ```bash
 # Step 1: Configure API gateway key
-curl -X POST http://localhost:8080/api/ratelimit/config/keys/api:backend \
+curl -H "Authorization: Bearer $TOKEN" -X POST http://localhost:8080/api/ratelimit/config/keys/api:backend \
   -H "Content-Type: application/json" \
   -d '{
     "capacity": 2000,
@@ -109,7 +109,7 @@ curl -X POST http://localhost:8080/api/ratelimit/config/keys/api:backend \
 for i in {1..300}; do
   curl -X POST http://localhost:8080/api/ratelimit/check \
     -H "Content-Type: application/json" \
-    -d '{"key":"api:backend","tokens":1}' &
+    -d '{"key":"api:backend", "apiKey": "your-api-key","tokens":1}' &
   sleep 0.01
 done
 wait
@@ -119,7 +119,7 @@ wait
 # and automatically reduce limits
 
 # Check current status
-curl http://localhost:8080/api/ratelimit/adaptive/api:backend/status | jq '.adaptiveStatus.reasoning'
+curl -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/ratelimit/adaptive/api:backend/status | jq '.adaptiveStatus.reasoning'
 
 # Expected reasoning might include:
 # "System under stress - CPU: 82%, Response Time P95: 2100ms"
@@ -131,7 +131,7 @@ curl http://localhost:8080/api/ratelimit/adaptive/api:backend/status | jq '.adap
 
 ```bash
 # Step 1: Before campaign - set manual override
-curl -X POST http://localhost:8080/api/ratelimit/adaptive/api:landing/override \
+curl -H "Authorization: Bearer $TOKEN" -X POST http://localhost:8080/api/ratelimit/adaptive/api:landing/override \
   -H "Content-Type: application/json" \
   -d '{
     "capacity": 5000,
@@ -140,20 +140,20 @@ curl -X POST http://localhost:8080/api/ratelimit/adaptive/api:landing/override \
   }'
 
 # Step 2: Verify override is active
-curl http://localhost:8080/api/ratelimit/adaptive/api:landing/status | jq
+curl -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/ratelimit/adaptive/api:landing/status | jq
 
 # Expected: Shows override is active with reason
 
 # Step 3: During campaign - test rate limiting
 curl -X POST http://localhost:8080/api/ratelimit/check \
   -H "Content-Type: application/json" \
-  -d '{"key":"api:landing","tokens":1}' | jq
+  -d '{"key":"api:landing", "apiKey": "your-api-key","tokens":1}' | jq
 
 # Step 4: After campaign - remove override
-curl -X DELETE http://localhost:8080/api/ratelimit/adaptive/api:landing/override
+curl -H "Authorization: Bearer $TOKEN" -X DELETE http://localhost:8080/api/ratelimit/adaptive/api:landing/override
 
 # Step 5: Verify adaptive mode resumed
-curl http://localhost:8080/api/ratelimit/adaptive/api:landing/status | jq
+curl -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/ratelimit/adaptive/api:landing/status | jq
 ```
 
 ## DDoS Protection Example
@@ -165,7 +165,7 @@ curl http://localhost:8080/api/ratelimit/adaptive/api:landing/status | jq
 for i in {1..500}; do
   curl -X POST http://localhost:8080/api/ratelimit/check \
     -H "Content-Type: application/json" \
-    -d '{"key":"api:public","tokens":1}' &
+    -d '{"key":"api:public", "apiKey": "your-api-key","tokens":1}' &
   sleep 0.1
 done
 wait
@@ -177,13 +177,13 @@ sleep 300
 for i in {1..5000}; do
   curl -X POST http://localhost:8080/api/ratelimit/check \
     -H "Content-Type: application/json" \
-    -d '{"key":"api:public","tokens":1}' &
+    -d '{"key":"api:public", "apiKey": "your-api-key","tokens":1}' &
   sleep 0.01
 done
 wait
 
 # Step 4: Check anomaly detection
-curl http://localhost:8080/api/ratelimit/adaptive/api:public/status | jq '.adaptiveStatus.reasoning.anomaly'
+curl -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/ratelimit/adaptive/api:public/status | jq '.adaptiveStatus.reasoning.anomaly'
 
 # Expected: "Detected: true, Severity: CRITICAL, Type: SPIKE"
 ```
@@ -194,7 +194,7 @@ curl http://localhost:8080/api/ratelimit/adaptive/api:public/status | jq '.adapt
 
 ```bash
 # Configure premium tier
-curl -X POST http://localhost:8080/api/ratelimit/config/patterns/api:premium:* \
+curl -H "Authorization: Bearer $TOKEN" -X POST http://localhost:8080/api/ratelimit/config/patterns/api:premium:* \
   -H "Content-Type: application/json" \
   -d '{
     "capacity": 5000,
@@ -202,7 +202,7 @@ curl -X POST http://localhost:8080/api/ratelimit/config/patterns/api:premium:* \
   }'
 
 # Configure standard tier  
-curl -X POST http://localhost:8080/api/ratelimit/config/patterns/api:standard:* \
+curl -H "Authorization: Bearer $TOKEN" -X POST http://localhost:8080/api/ratelimit/config/patterns/api:standard:* \
   -H "Content-Type: application/json" \
   -d '{
     "capacity": 1000,
@@ -212,16 +212,16 @@ curl -X POST http://localhost:8080/api/ratelimit/config/patterns/api:standard:* 
 # Test premium user
 curl -X POST http://localhost:8080/api/ratelimit/check \
   -H "Content-Type: application/json" \
-  -d '{"key":"api:premium:user123","tokens":1}' | jq
+  -d '{"key":"api:premium:user123", "apiKey": "your-api-key","tokens":1}' | jq
 
 # Test standard user
 curl -X POST http://localhost:8080/api/ratelimit/check \
   -H "Content-Type: application/json" \
-  -d '{"key":"api:standard:user456","tokens":1}' | jq
+  -d '{"key":"api:standard:user456", "apiKey": "your-api-key","tokens":1}' | jq
 
 # Check adaptive status for each
-curl http://localhost:8080/api/ratelimit/adaptive/api:premium:user123/status | jq
-curl http://localhost:8080/api/ratelimit/adaptive/api:standard:user456/status | jq
+curl -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/ratelimit/adaptive/api:premium:user123/status | jq
+curl -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/ratelimit/adaptive/api:standard:user456/status | jq
 ```
 
 ## Monitoring Example
@@ -230,7 +230,7 @@ curl http://localhost:8080/api/ratelimit/adaptive/api:standard:user456/status | 
 
 ```bash
 # Get adaptive configuration
-curl http://localhost:8080/api/ratelimit/adaptive/config | jq
+curl -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/ratelimit/adaptive/config | jq
 
 # Response shows:
 {
@@ -249,7 +249,7 @@ curl http://localhost:8080/api/ratelimit/adaptive/config | jq
 # Make request and see adaptive info
 curl -X POST http://localhost:8080/api/ratelimit/check \
   -H "Content-Type: application/json" \
-  -d '{"key":"api:monitored","tokens":1}' | jq
+  -d '{"key":"api:monitored", "apiKey": "your-api-key","tokens":1}' | jq
 
 # Response includes:
 {
@@ -289,7 +289,7 @@ echo ""
 
 # 1. Configure key
 echo "1. Configuring key..."
-curl -s -X POST "$BASE_URL/api/ratelimit/config/keys/$KEY" \
+curl -H "Authorization: Bearer $TOKEN" -s -X POST "$BASE_URL/api/ratelimit/config/keys/$KEY" \
   -H "Content-Type: application/json" \
   -d '{"capacity": 100, "refillRate": 10}' | jq
 
@@ -299,31 +299,31 @@ echo "2. Generating traffic (100 requests)..."
 for i in {1..100}; do
   curl -s -X POST "$BASE_URL/api/ratelimit/check" \
     -H "Content-Type: application/json" \
-    -d "{\"key\":\"$KEY\",\"tokens\":1}" > /dev/null
+    -d "{\"key\":\"$KEY\",\"tokens\":1, \"apiKey\": \"$API_KEY\"}" > /dev/null
   sleep 0.05
 done
 
 # 3. Check status
 echo ""
 echo "3. Checking adaptive status..."
-curl -s "$BASE_URL/api/ratelimit/adaptive/$KEY/status" | jq
+curl -H "Authorization: Bearer $TOKEN" -s "$BASE_URL/api/ratelimit/adaptive/$KEY/status" | jq
 
 # 4. Set override
 echo ""
 echo "4. Setting manual override..."
-curl -s -X POST "$BASE_URL/api/ratelimit/adaptive/$KEY/override" \
+curl -H "Authorization: Bearer $TOKEN" -s -X POST "$BASE_URL/api/ratelimit/adaptive/$KEY/override" \
   -H "Content-Type: application/json" \
   -d '{"capacity": 200, "refillRate": 20, "reason": "Test override"}' | jq
 
 # 5. Verify override
 echo ""
 echo "5. Verifying override..."
-curl -s "$BASE_URL/api/ratelimit/adaptive/$KEY/status" | jq
+curl -H "Authorization: Bearer $TOKEN" -s "$BASE_URL/api/ratelimit/adaptive/$KEY/status" | jq
 
 # 6. Remove override
 echo ""
 echo "6. Removing override..."
-curl -s -X DELETE "$BASE_URL/api/ratelimit/adaptive/$KEY/override" | jq
+curl -H "Authorization: Bearer $TOKEN" -s -X DELETE "$BASE_URL/api/ratelimit/adaptive/$KEY/override" | jq
 
 echo ""
 echo "Test complete!"
@@ -359,10 +359,10 @@ Where `request.json` contains:
 
 ```bash
 # Get full status with reasoning
-curl http://localhost:8080/api/ratelimit/adaptive/my-key/status | jq
+curl -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/ratelimit/adaptive/my-key/status | jq
 
 # Check confidence level
-curl http://localhost:8080/api/ratelimit/adaptive/my-key/status | \
+curl -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/ratelimit/adaptive/my-key/status | \
   jq '.adaptiveStatus.confidence'
 
 # If confidence < 0.7, need more data
@@ -373,7 +373,7 @@ curl http://localhost:8080/api/ratelimit/adaptive/my-key/status | \
 
 ```bash
 # Get detailed reasoning
-curl http://localhost:8080/api/ratelimit/adaptive/my-key/status | \
+curl -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/ratelimit/adaptive/my-key/status | \
   jq '.adaptiveStatus.reasoning'
 
 # Example output:
@@ -419,6 +419,6 @@ These examples demonstrate:
 - ✅ Best practices
 
 For more details, see:
-- [Adaptive Rate Limiting Guide](../ADAPTIVE_RATE_LIMITING.md)
-- [ADR-006](../adr/006-adaptive-rate-limiting.md)
+- [Adaptive Rate Limiting Guide](../docs/ADAPTIVE_RATE_LIMITING.md)
+- [ADR-006](../docs/adr/006-adaptive-rate-limiting.md)
 - [API Documentation](http://localhost:8080/swagger-ui/index.html)

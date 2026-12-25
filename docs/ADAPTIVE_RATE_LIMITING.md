@@ -2,7 +2,7 @@
 
 ## Overview
 
-Adaptive rate limiting automatically adjusts rate limits based on traffic patterns, system health, user behavior, and anomaly detection. This feature uses machine learning techniques to optimize rate limits without manual intervention.
+Adaptive rate limiting automatically adjusts rate limits based on traffic patterns, system health, user behavior, and anomaly detection. It uses fixed rules, not a trained model.
 
 ## Table of Contents
 - [Quick Start](#quick-start)
@@ -28,7 +28,7 @@ That's it! The system will start learning from traffic patterns and adapting lim
 ### Check Adaptive Status
 
 ```bash
-curl http://localhost:8080/api/ratelimit/adaptive/your-key/status
+curl -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/ratelimit/adaptive/your-key/status
 ```
 
 Response:
@@ -75,7 +75,7 @@ For each active key:
 4. **Anomaly Detection**: Identify unusual traffic (z-score based)
 
 ### 3. Decision Making
-The ML model combines all signals and generates:
+The rules combine all signals and generates:
 - **Should Adapt**: Boolean decision to change limits
 - **Recommended Limits**: New capacity and refill rate
 - **Confidence Score**: 0.0 to 1.0
@@ -265,9 +265,9 @@ GET /api/ratelimit/adaptive/api:checkout/status
 
 ```properties
 # Configure base limits per tier
-ratelimiter.patterns.api:premium:*.capacity=5000
-ratelimiter.patterns.api:standard:*.capacity=1000
-ratelimiter.patterns.api:free:*.capacity=100
+ratelimiter.patterns.[api\:premium\:*].capacity=5000
+ratelimiter.patterns.[api\:standard\:*].capacity=1000
+ratelimiter.patterns.[api\:free\:*].capacity=100
 
 # Adaptive adjusts within tier constraints
 # Premium tier: 2500-10000 (5000 ± 2x)
@@ -305,7 +305,7 @@ ratelimiter.adaptive.min-confidence-threshold=0.8  # Require high confidence
 ### 2. Monitor Adaptations
 ```bash
 # Check status regularly
-watch -n 60 'curl http://localhost:8080/api/ratelimit/adaptive/my-key/status | jq'
+watch -n 60 'curl -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/ratelimit/adaptive/my-key/status | jq'
 
 # Look for:
 # - Frequent adaptations (may need tuning)
@@ -316,7 +316,7 @@ watch -n 60 'curl http://localhost:8080/api/ratelimit/adaptive/my-key/status | j
 ### 3. Use Manual Overrides for Events
 ```bash
 # Known high-traffic event (product launch)
-curl -X POST http://localhost:8080/api/ratelimit/adaptive/api:product/override \
+curl -H "Authorization: Bearer $TOKEN" -X POST http://localhost:8080/api/ratelimit/adaptive/api:product/override \
   -H "Content-Type: application/json" \
   -d '{
     "capacity": 10000,
@@ -325,7 +325,7 @@ curl -X POST http://localhost:8080/api/ratelimit/adaptive/api:product/override \
   }'
 
 # After event
-curl -X DELETE http://localhost:8080/api/ratelimit/adaptive/api:product/override
+curl -H "Authorization: Bearer $TOKEN" -X DELETE http://localhost:8080/api/ratelimit/adaptive/api:product/override
 ```
 
 ### 4. Gradual Rollout
@@ -356,7 +356,7 @@ ratelimiter.adaptive.enabled=true
 ```bash
 # Requires minimum data points (default: 1000)
 # Check status for data collection progress
-curl http://localhost:8080/api/ratelimit/adaptive/my-key/status | jq '.adaptiveStatus.confidence'
+curl -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/ratelimit/adaptive/my-key/status | jq '.adaptiveStatus.confidence'
 # Low confidence (<0.5) = insufficient data
 ```
 
@@ -401,7 +401,7 @@ ratelimiter.cleanupIntervalMs=60000  # Existing setting
 
 **Debug**: Check component inputs
 ```bash
-curl http://localhost:8080/api/ratelimit/adaptive/my-key/status | jq '.adaptiveStatus.reasoning'
+curl -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/ratelimit/adaptive/my-key/status | jq '.adaptiveStatus.reasoning'
 
 # Examine:
 # - systemMetrics: Are values accurate?

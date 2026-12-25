@@ -3,6 +3,7 @@ package io.sentinelflow.ratelimit;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.context.annotation.Configuration;
 
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.Map;
 import java.util.HashMap;
 
@@ -11,16 +12,16 @@ import java.util.HashMap;
 public class RateLimiterConfiguration {
     
     // Default configuration
-    private int capacity = 10;
-    private int refillRate = 2;
-    private long cleanupIntervalMs = 60000; // 60 seconds
-    private RateLimitAlgorithm algorithm = RateLimitAlgorithm.TOKEN_BUCKET;
+    private volatile int capacity = 10;
+    private volatile int refillRate = 2;
+    private volatile long cleanupIntervalMs = 60000; // 60 seconds
+    private volatile RateLimitAlgorithm algorithm = RateLimitAlgorithm.TOKEN_BUCKET;
     
     // Per-key overrides: key -> config properties
-    private Map<String, KeyConfig> keys = new HashMap<>();
+    private volatile Map<String, KeyConfig> keys = new ConcurrentHashMap<>();
     
     // Pattern-based configurations: pattern -> config properties
-    private Map<String, KeyConfig> patterns = new HashMap<>();
+    private volatile Map<String, KeyConfig> patterns = new ConcurrentHashMap<>();
     
     public static class KeyConfig {
         private int capacity;
@@ -100,7 +101,7 @@ public class RateLimiterConfiguration {
     }
     
     public void setKeys(Map<String, KeyConfig> keys) {
-        this.keys = keys != null ? new HashMap<>(keys) : new HashMap<>();
+        this.keys = keys != null ? new ConcurrentHashMap<>(keys) : new ConcurrentHashMap<>();
     }
     
     public Map<String, KeyConfig> getPatterns() {
@@ -108,7 +109,7 @@ public class RateLimiterConfiguration {
     }
     
     public void setPatterns(Map<String, KeyConfig> patterns) {
-        this.patterns = patterns != null ? new HashMap<>(patterns) : new HashMap<>();
+        this.patterns = patterns != null ? new ConcurrentHashMap<>(patterns) : new ConcurrentHashMap<>();
     }
     
     // Methods for safe modification of keys and patterns

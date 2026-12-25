@@ -12,6 +12,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.util.HtmlUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -61,7 +62,7 @@ public class GeographicRateLimitController {
     public ResponseEntity<String> addRule(@RequestBody GeographicRateLimitConfig rule) {
         try {
             geographicConfigResolver.addGeographicRule(rule);
-            return ResponseEntity.ok("Geographic rule added successfully: " + rule.getName());
+            return ResponseEntity.ok("Geographic rule added successfully: " + HtmlUtils.htmlEscape(String.valueOf(rule.getName())));
         } catch (Exception e) {
             logger.error("Failed to add geographic rule", e);
             return ResponseEntity.badRequest().body("Failed to add rule");
@@ -78,7 +79,7 @@ public class GeographicRateLimitController {
     public ResponseEntity<String> removeRule(@Parameter(description = "Rule ID to remove") @PathVariable String ruleId) {
         boolean removed = geographicConfigResolver.removeGeographicRule(ruleId);
         if (removed) {
-            return ResponseEntity.ok("Geographic rule removed successfully: " + ruleId);
+            return ResponseEntity.ok("Geographic rule removed successfully: " + HtmlUtils.htmlEscape(ruleId));
         } else {
             return ResponseEntity.notFound().build();
         }
@@ -94,7 +95,7 @@ public class GeographicRateLimitController {
                                                             @Parameter(description = "Override source IP for testing") @RequestParam(required = false) String sourceIP) {
         try {
             // Extract client IP
-            String clientIP = sourceIP != null ? sourceIP : extractClientIP(request);
+            String clientIP = sourceIP != null ? sourceIP : request.getRemoteAddr();
             
             // Extract geographic headers
             Map<String, String> headers = extractGeographicHeaders(request);
@@ -150,23 +151,6 @@ public class GeographicRateLimitController {
         geographicConfigResolver.clearCache();
         
         return ResponseEntity.ok("Geographic caches cleared successfully");
-    }
-
-    /**
-     * Extract client IP address from request.
-     */
-    private String extractClientIP(HttpServletRequest request) {
-        String xForwardedFor = request.getHeader("X-Forwarded-For");
-        if (xForwardedFor != null && !xForwardedFor.isEmpty()) {
-            return xForwardedFor.split(",")[0].trim();
-        }
-        
-        String xRealIP = request.getHeader("X-Real-IP");
-        if (xRealIP != null && !xRealIP.isEmpty()) {
-            return xRealIP;
-        }
-        
-        return request.getRemoteAddr();
     }
 
     /**

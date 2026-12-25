@@ -1,9 +1,7 @@
 package io.sentinelflow.ratelimit;
 
 import org.springframework.data.redis.core.RedisTemplate;
-import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.data.redis.core.script.RedisScript;
-import org.springframework.core.io.ClassPathResource;
 
 import java.util.Collections;
 import java.util.List;
@@ -13,24 +11,19 @@ import java.util.List;
  * Uses Lua scripts for atomic operations.
  */
 public class RedisTokenBucket implements RateLimiter {
+
+    private static final RedisScript<List<Object>> SCRIPT = RedisScriptResultTypes.load("scripts/token-bucket.lua");
     
     private final String key;
     private final int capacity;
     private final int refillRate;
     private final RedisTemplate<String, Object> redisTemplate;
-    private final RedisScript<List<Object>> tokenBucketScript;
     
     public RedisTokenBucket(String key, int capacity, int refillRate, RedisTemplate<String, Object> redisTemplate) {
         this.key = key;
         this.capacity = capacity;
         this.refillRate = refillRate;
         this.redisTemplate = redisTemplate;
-        
-        // Load Lua script
-        DefaultRedisScript<List<Object>> script = new DefaultRedisScript<>();
-        script.setLocation(new ClassPathResource("scripts/token-bucket.lua"));
-        script.setResultType(RedisScriptResultTypes.objectList());
-        this.tokenBucketScript = script;
     }
     
     @Override
@@ -42,7 +35,7 @@ public class RedisTokenBucket implements RateLimiter {
         try {
             long currentTime = System.currentTimeMillis();
             List<?> result = redisTemplate.execute(
-                tokenBucketScript,
+                SCRIPT,
                 Collections.singletonList(key),
                 capacity, refillRate, tokens, currentTime
             );
@@ -55,7 +48,7 @@ public class RedisTokenBucket implements RateLimiter {
                 }
             }
             
-            return false;
+            throw new IllegalStateException("Empty reply from Redis");
         } catch (Exception e) {
             // Log error and return false to fail closed
             // In production, you might want to fall back to local rate limiting
@@ -69,7 +62,7 @@ public class RedisTokenBucket implements RateLimiter {
             long currentTime = System.currentTimeMillis();
             // Use a dummy consume of 0 tokens to get current state
             List<?> result = redisTemplate.execute(
-                tokenBucketScript,
+                SCRIPT,
                 Collections.singletonList(key),
                 capacity, refillRate, 0, currentTime
             );
@@ -103,7 +96,7 @@ public class RedisTokenBucket implements RateLimiter {
             long currentTime = System.currentTimeMillis();
             // Use a dummy consume of 0 tokens to get current state
             List<?> result = redisTemplate.execute(
-                tokenBucketScript,
+                SCRIPT,
                 Collections.singletonList(key),
                 capacity, refillRate, 0, currentTime
             );

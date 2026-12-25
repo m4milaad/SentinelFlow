@@ -19,8 +19,10 @@ public class LeakyBucket implements RateLimiter {
     private final double leakRatePerSecond;
     private final long maxQueueTimeMs;
     private final BlockingQueue<QueuedRequest> requestQueue;
-    private final ScheduledExecutorService leakExecutor;
     private final AtomicLong lastLeakTime;
+    private ScheduledExecutorService leakExecutor; // only started for enqueueRequest()
+    private double level; // tokens accepted by tryConsume() that have not leaked out yet
+    private long levelTime = System.currentTimeMillis();
     private volatile boolean shutdown = false;
     
     /**
@@ -61,58 +63,35 @@ public class LeakyBucket implements RateLimiter {
         this.maxQueueTimeMs = maxQueueTimeMs;
         this.requestQueue = new LinkedBlockingQueue<>();
         this.lastLeakTime = new AtomicLong(System.currentTimeMillis());
-        
-        // Create dedicated executor for leak processing
-        this.leakExecutor = Executors.newSingleThreadScheduledExecutor(r -> {
-            Thread t = new Thread(r, "LeakyBucket-Leak");
-            t.setDaemon(true);
-            return t;
-        });
-        
-        // Start leak processing - process every 100ms for smooth operation
-        startLeakProcessing();
     }
-    
+
+    /**
+     * Answers at once: the level rises with every accepted token and drains at the leak rate.
+     */
     @Override
-    public boolean tryConsume(int tokens) {
+    public synchronized boolean tryConsume(int tokens) {
         if (tokens <= 0 || shutdown) {
             return false;
         }
-        
-        // Check if queue has capacity
-        if (requestQueue.size() >= queueCapacity) {
-            return false; // Queue full, reject immediately
-        }
-        
-        // For synchronous operation, we need to simulate the queue behavior
-        // In a real leaky bucket, this would be asynchronous, but the RateLimiter
-        // interface is synchronous, so we calculate if the request would be processed
-        
-        long currentTime = System.currentTimeMillis();
-        long estimatedProcessingTime = calculateEstimatedProcessingTime();
-        
-        // If estimated processing time exceeds max queue time, reject
-        if (estimatedProcessingTime > maxQueueTimeMs) {
+        leak();
+        if (requestQueue.size() + level + tokens > queueCapacity) {
             return false;
         }
-        
-        // Add to queue (simulated - we don't actually queue for synchronous interface)
+        level += tokens;
         return true;
     }
-    
-    /**
-     * Calculate estimated time to process current queue plus new request.
-     */
-    private long calculateEstimatedProcessingTime() {
-        int currentQueueSize = requestQueue.size();
-        double processingTimePerToken = 1000.0 / leakRatePerSecond; // ms per token
-        return (long) (currentQueueSize * processingTimePerToken);
+
+    private void leak() {
+        long now = System.currentTimeMillis();
+        level = Math.max(0, level - Math.max(0, now - levelTime) / 1000.0 * leakRatePerSecond);
+        levelTime = now;
     }
-    
+
     @Override
-    public int getCurrentTokens() {
-        // For leaky bucket, return available queue capacity
-        return Math.max(0, queueCapacity - requestQueue.size());
+    public synchronized int getCurrentTokens() {
+        // For leaky bucket, return the free space
+        leak();
+        return Math.max(0, queueCapacity - requestQueue.size() - (int) Math.ceil(level));
     }
     
     @Override
@@ -155,7 +134,17 @@ public class LeakyBucket implements RateLimiter {
     /**
      * Start the leak processing task.
      */
-    private void startLeakProcessing() {
+    private synchronized void startLeakProcessing() {
+        if (leakExecutor != null || shutdown) {
+            return;
+        }
+        lastLeakTime.set(System.currentTimeMillis());
+        leakExecutor = Executors.newSingleThreadScheduledExecutor(r -> {
+            Thread t = new Thread(r, "LeakyBucket-Leak");
+            t.setDaemon(true);
+            return t;
+        });
+
         // Calculate interval based on leak rate for smooth processing
         long intervalMs = Math.max(10, (long) (1000 / leakRatePerSecond / 10)); // Process 10x per token interval
         
@@ -234,8 +223,11 @@ public class LeakyBucket implements RateLimiter {
     /**
      * Shutdown the leaky bucket and clean up resources.
      */
-    public void shutdown() {
+    public synchronized void shutdown() {
         shutdown = true;
+        if (leakExecutor == null) {
+            return;
+        }
         leakExecutor.shutdown();
         
         // Complete any remaining requests with false
@@ -273,6 +265,7 @@ public class LeakyBucket implements RateLimiter {
             return CompletableFuture.completedFuture(false);
         }
         
+        startLeakProcessing();
         QueuedRequest request = new QueuedRequest(tokens);
         if (requestQueue.offer(request)) {
             return request.future;

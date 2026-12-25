@@ -26,23 +26,30 @@ spec:
     spec:
       securityContext:
         runAsNonRoot: true
-        runAsUser: 999
-        fsGroup: 999
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
       containers:
       - name: redis
         image: redis:7.4-alpine
+        imagePullPolicy: Always
         ports:
         - containerPort: 6379
           name: redis
         command:
         - redis-server
         args:
+        - --requirepass
+        - $(REDIS_PASSWORD)
         - --appendonly
         - "yes"
         - --maxmemory
-        - 1gb
+        - 768mb
         - --maxmemory-policy
-        - allkeys-lru
+        # API keys and history have no expiry and must stay, the limit counters all have one
+        - volatile-lru
         - --tcp-keepalive
         - "60"
         - --timeout
@@ -59,7 +66,11 @@ spec:
             secretKeyRef:
               name: rate-limiter-secrets
               key: redis-password
-              optional: true
+        - name: REDISCLI_AUTH  # read by redis-cli in the probes and backup scripts
+          valueFrom:
+            secretKeyRef:
+              name: rate-limiter-secrets
+              key: redis-password
         resources:
           requests:
             memory: "512Mi"
@@ -88,18 +99,19 @@ spec:
         volumeMounts:
         - name: redis-data
           mountPath: /data
-        - name: redis-config
-          mountPath: /usr/local/etc/redis
-          readOnly: true
         securityContext:
           allowPrivilegeEscalation: false
           readOnlyRootFilesystem: true
+          runAsNonRoot: true
+          runAsUser: 10001
+          runAsGroup: 10001
           capabilities:
             drop:
             - ALL
       # Redis Exporter for Prometheus monitoring
       - name: redis-exporter
         image: oliver006/redis_exporter:v1.66.0
+        imagePullPolicy: Always
         ports:
         - containerPort: 9121
           name: metrics
@@ -111,7 +123,6 @@ spec:
             secretKeyRef:
               name: rate-limiter-secrets
               key: redis-password
-              optional: true
         resources:
           requests:
             memory: "64Mi"
@@ -119,9 +130,28 @@ spec:
           limits:
             memory: "128Mi"
             cpu: "100m"
+        livenessProbe:
+          httpGet:
+            path: /metrics
+            port: 9121
+          initialDelaySeconds: 10
+          periodSeconds: 15
+          timeoutSeconds: 5
+          failureThreshold: 3
+        readinessProbe:
+          httpGet:
+            path: /metrics
+            port: 9121
+          initialDelaySeconds: 5
+          periodSeconds: 10
+          timeoutSeconds: 3
+          failureThreshold: 3
         securityContext:
           allowPrivilegeEscalation: false
           readOnlyRootFilesystem: true
+          runAsNonRoot: true
+          runAsUser: 10001
+          runAsGroup: 10001
           capabilities:
             drop:
             - ALL
@@ -129,9 +159,6 @@ spec:
       - name: redis-data
         persistentVolumeClaim:
           claimName: redis-pvc
-      - name: redis-config
-        configMap:
-          name: redis-config
 ---
 apiVersion: v1
 kind: Service
@@ -173,39 +200,3 @@ spec:
     requests:
       storage: 10Gi
   storageClassName: fast-ssd  # Adjust based on your cluster's storage classes
----
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: redis-config
-  namespace: rate-limiter
-  labels:
-    app.kubernetes.io/name: redis
-    app.kubernetes.io/component: config
-data:
-  redis.conf: |
-    # Redis production configuration
-    bind 0.0.0.0
-    port 6379
-    protected-mode yes
-    tcp-backlog 511
-    timeout 300
-    tcp-keepalive 60
-    
-    # Persistence
-    appendonly yes
-    appendfsync everysec
-    save 900 1
-    save 300 10
-    save 60 10000
-    
-    # Memory management
-    maxmemory 1gb
-    maxmemory-policy allkeys-lru
-    
-    # Logging
-    loglevel notice
-    syslog-enabled no
-    
-    # Client management
-    maxclients 10000

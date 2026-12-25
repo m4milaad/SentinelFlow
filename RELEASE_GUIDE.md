@@ -25,7 +25,7 @@ java -jar sentinelflow-1.0.0.jar \
 - **File Size**: ~42MB (self-contained with all dependencies)
 - **Memory Usage**: ~200MB baseline + rate limit buckets
 - **Startup Time**: ~2 seconds
-- **Java Version**: Requires Java 21+
+- **Java Version**: Requires Java 25+
 
 ### **2. Docker Image (Recommended for Container Environments)**
 ```bash
@@ -47,7 +47,7 @@ docker run -p 8080:8080 \
 
 **📊 Specifications:**
 - **Image Size**: ~350MB (optimized layers)
-- **Base Image**: OpenJDK 21 Alpine
+- **Base Image**: OpenJDK 25 Alpine
 - **Multi-architecture**: linux/amd64, linux/arm64
 - **Security**: Non-root user, minimal attack surface
 

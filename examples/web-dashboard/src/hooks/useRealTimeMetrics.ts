@@ -13,7 +13,7 @@ export function useRealTimeMetrics(options: UseRealTimeMetricsOptions = {}) {
   const [metrics, setMetrics] = useState<SystemMetrics | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
-  const intervalRef = useRef<NodeJS.Timeout>();
+  const intervalRef = useRef<number>(undefined);
 
   useEffect(() => {
     if (!enabled) {
@@ -39,7 +39,7 @@ export function useRealTimeMetrics(options: UseRealTimeMetricsOptions = {}) {
     fetchMetrics();
 
     // Set up polling
-    intervalRef.current = setInterval(fetchMetrics, POLL_INTERVAL);
+    intervalRef.current = window.setInterval(fetchMetrics, POLL_INTERVAL);
 
     return () => {
       if (intervalRef.current) {

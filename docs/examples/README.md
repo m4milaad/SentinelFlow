@@ -12,7 +12,7 @@ This directory contains code examples demonstrating how to integrate with the Se
 - 📊 **Real-time Monitoring** - Live metrics, charts, and activity feeds
 - 🔧 **Algorithm Comparison** - Interactive testing of all 5 algorithms
 - 📈 **Advanced Analytics** - Historical trends and performance insights
-- 🔑 **API Key Management** - Complete lifecycle management with usage tracking
+- 🔑 **Keys** - Active keys with their limits, allowed and rejected requests
 - ⚙️ **Configuration UI** - Visual configuration management
 - 🧪 **Load Testing** - Integrated performance testing suite
 
@@ -60,7 +60,7 @@ Most examples include optional API key authentication:
 # Without API key (if not required)
 curl -X POST http://localhost:8080/api/ratelimit/check \
   -H "Content-Type: application/json" \
-  -d '{"key":"user:123","tokens":1}'
+  -d '{"key":"user:123", "apiKey": "your-api-key","tokens":1}'
 
 # With API key
 curl -X POST http://localhost:8080/api/ratelimit/check \
@@ -96,6 +96,7 @@ curl -X POST http://localhost:8080/api/ratelimit/check \
   -H "Content-Type: application/json" \
   -d '{
     "key": "enterprise:customer:123",
+    "apiKey": "your-api-key",
     "algorithm": "COMPOSITE",
     "tokens": 1,
     "compositeConfig": {

@@ -1,6 +1,11 @@
 package io.sentinelflow.controller;
 
 import io.sentinelflow.adaptive.AdaptiveRateLimitEngine;
+import io.sentinelflow.adaptive.AnomalyDetector;
+import io.sentinelflow.history.AccessLog;
+import io.sentinelflow.history.TrafficHistory;
+import io.sentinelflow.loadtest.LoadTestService;
+import io.sentinelflow.loadtest.LoadTestSettings;
 import io.sentinelflow.models.AdaptiveInfo;
 import io.sentinelflow.models.RateLimitRequest;
 import io.sentinelflow.models.RateLimitResponse;
@@ -9,10 +14,12 @@ import io.sentinelflow.models.GeographicRateLimitResponse;
 import io.sentinelflow.ratelimit.RateLimiterService;
 import io.sentinelflow.ratelimit.CompositeRateLimiterService;
 import io.sentinelflow.ratelimit.RateLimitAlgorithm;
+import io.sentinelflow.ratelimit.RateLimitConfig;
 import io.sentinelflow.geo.GeographicRateLimitService;
 import io.sentinelflow.security.ApiKeyService;
 import io.sentinelflow.security.IpAddressExtractor;
 import io.sentinelflow.security.IpSecurityService;
+import io.sentinelflow.security.abuse.AbuseMitigationService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -22,6 +29,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -50,11 +58,16 @@ public class RateLimitController {
     private final IpSecurityService ipSecurityService;
     private final IpAddressExtractor ipAddressExtractor;
     private final AdaptiveRateLimitEngine adaptiveEngine;
+    private final AnomalyDetector anomalyDetector;
+    private final AbuseMitigationService abuseMitigationService;
+    private final LoadTestService loadTestService;
+    private final TrafficHistory trafficHistory;
+    private final AccessLog accessLog;
     
     @Value("${ratelimiter.geographic.enabled:false}")
     private boolean geographicRateLimitingEnabled;
     
-    @Value("${ratelimiter.adaptive.enabled:true}")
+    @Value("${ratelimiter.adaptive.enabled:false}")
     private boolean adaptiveRateLimitingEnabled;
 
     public RateLimitController(RateLimiterService rateLimiterService,
@@ -63,7 +76,12 @@ public class RateLimitController {
                               ApiKeyService apiKeyService,
                               IpSecurityService ipSecurityService,
                               IpAddressExtractor ipAddressExtractor,
-                              AdaptiveRateLimitEngine adaptiveEngine) {
+                              AdaptiveRateLimitEngine adaptiveEngine,
+                              AnomalyDetector anomalyDetector,
+                              AbuseMitigationService abuseMitigationService,
+                              LoadTestService loadTestService,
+                              TrafficHistory trafficHistory,
+                              AccessLog accessLog) {
         this.rateLimiterService = rateLimiterService;
         this.compositeRateLimiterService = compositeRateLimiterService;
         this.geographicRateLimitService = geographicRateLimitService;
@@ -71,6 +89,11 @@ public class RateLimitController {
         this.ipSecurityService = ipSecurityService;
         this.ipAddressExtractor = ipAddressExtractor;
         this.adaptiveEngine = adaptiveEngine;
+        this.anomalyDetector = anomalyDetector;
+        this.abuseMitigationService = abuseMitigationService;
+        this.loadTestService = loadTestService;
+        this.trafficHistory = trafficHistory;
+        this.accessLog = accessLog;
     }
 
     @PostMapping("/check")
@@ -102,10 +125,56 @@ public class RateLimitController {
                       content = @Content(examples = @ExampleObject(value = "{\"key\":\"user:123\",\"tokens\":1,\"apiKey\":\"your-api-key\",\"clientInfo\":{\"sourceIP\":\"192.168.1.1\",\"countryCode\":\"US\"}}")))
             @Valid @RequestBody RateLimitRequest request,
             HttpServletRequest httpRequest) {
-        
-        // Extract client IP address
+
+        LoadTestSettings loadTest = loadTestService.settingsFor(
+            httpRequest.getHeader(LoadTestService.HEADER), request.getKey());
+        if (loadTest != null) {
+            return checkForLoadTest(request, loadTest);
+        }
+
+        long start = System.nanoTime();
         String clientIp = ipAddressExtractor.getClientIpAddress(httpRequest);
-        
+        ResponseEntity<RateLimitResponse> response = decide(request, httpRequest, clientIp);
+        long duration = System.nanoTime() - start;
+
+        int status = response.getStatusCode().value();
+        String apiKeyId = apiKeyService.idOf(request.getApiKey());
+        accessLog.record(new AccessLog.Entry(Instant.now(), request.getKey(), apiKeyId, clientIp, status,
+            request.getTokens(), duration / 1e6));
+        if (status == HttpStatus.OK.value() || status == HttpStatus.TOO_MANY_REQUESTS.value()) {
+            trafficHistory.record(request.getKey(), algorithmOf(request, response.getBody()), apiKeyId,
+                status == HttpStatus.OK.value(), duration);
+        }
+        return response;
+    }
+
+    /** Same limiter as for callers, without what is about the caller: address, API key, blocks. */
+    private ResponseEntity<RateLimitResponse> checkForLoadTest(RateLimitRequest request, LoadTestSettings loadTest) {
+        String key = request.getKey();
+        RateLimitConfig config = rateLimiterService.getKeyConfiguration(key);
+        if (loadTest.algorithm() != null) {
+            config = new RateLimitConfig(config.getCapacity(), config.getRefillRate(), config.getCleanupIntervalMs(),
+                loadTest.algorithm());
+        }
+        boolean allowed = rateLimiterService.isAllowed(key, request.getTokens(), config);
+        return ResponseEntity.status(allowed ? HttpStatus.OK : HttpStatus.TOO_MANY_REQUESTS)
+            .body(new RateLimitResponse(key, request.getTokens(), allowed));
+    }
+
+    private String algorithmOf(RateLimitRequest request, RateLimitResponse response) {
+        RateLimitConfig config;
+        if (response instanceof CompositeRateLimitResponse) {
+            return RateLimitAlgorithm.COMPOSITE.name();
+        } else if (response instanceof GeographicRateLimitResponse geographic) {
+            config = geographic.getAppliedLimits();
+        } else {
+            config = rateLimiterService.getKeyConfiguration(request.getKey());
+        }
+        return config != null ? config.getAlgorithm().name() : "UNKNOWN";
+    }
+
+    private ResponseEntity<RateLimitResponse> decide(RateLimitRequest request, HttpServletRequest httpRequest,
+                                                     String clientIp) {
         // Check IP whitelist/blacklist
         if (!ipSecurityService.isIpAllowed(clientIp)) {
             RateLimitResponse response = new RateLimitResponse(request.getKey(), request.getTokens(), false);
@@ -118,39 +187,36 @@ public class RateLimitController {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(response);
         }
         
-        // Create IP-based rate limiting key
-        String effectiveKey = ipSecurityService.createIpBasedKey(request.getKey(), clientIp);
-        
-        // Extract headers for geographic detection
-        Map<String, String> headers = extractGeographicHeaders(httpRequest);
-        
-        // Try geographic rate limiting first if enabled and service is available
+        String key = request.getKey();
+
+        if (abuseMitigationService.isBlocked(key)) {
+            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header(HttpHeaders.RETRY_AFTER, "60")
+                .body(new RateLimitResponse(key, request.getTokens(), false));
+        }
+        if (adaptiveRateLimitingEnabled || abuseMitigationService.isEnabled()) {
+            anomalyDetector.recordRequest(key, request.getTokens());
+        }
+
+        // A geographic rule replaces the standard limits for the key
         if (geographicRateLimitingEnabled && geographicRateLimitService != null) {
+            Map<String, String> headers = extractGeographicHeaders(httpRequest);
             try {
-                GeographicRateLimitResponse geoResponse = geographicRateLimitService.checkGeographicRateLimit(
-                    request, clientIp, headers
-                );
-                
-                // Return geographic response if geographic rules were applied
-                if (geoResponse.getGeoLocation() != null && 
-                    !"NO_GEOGRAPHIC_RULES_APPLY".equals(geoResponse.getFallbackReason())) {
-                    
-                    // Record traffic event for adaptive learning
+                if (geographicRateLimitService.hasApplicableRule(request, clientIp, headers)) {
+                    GeographicRateLimitResponse geoResponse = geographicRateLimitService.checkGeographicRateLimit(
+                        request, clientIp, headers
+                    );
                     if (adaptiveRateLimitingEnabled) {
-                        adaptiveEngine.recordTrafficEvent(effectiveKey, request.getTokens(), geoResponse.isAllowed());
+                        adaptiveEngine.recordTrafficEvent(key, request.getTokens(), geoResponse.isAllowed());
                     }
-                    
-                    if (geoResponse.isAllowed()) {
-                        return ResponseEntity.ok(geoResponse);
-                    } else {
-                        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).body(geoResponse);
-                    }
+                    return ResponseEntity
+                        .status(geoResponse.isAllowed() ? HttpStatus.OK : HttpStatus.TOO_MANY_REQUESTS)
+                        .body(geoResponse);
                 }
-                // If no geographic rules apply, fall through to standard processing
             } catch (Exception e) {
                 // Log error but continue with standard rate limiting
                 logger.warn("Geographic rate limiting failed for key: {}, falling back to standard rate limiting", 
-                          request.getKey(), e);
+                          key, e);
             }
         }
         
@@ -158,12 +224,12 @@ public class RateLimitController {
         if (request.getAlgorithm() == RateLimitAlgorithm.COMPOSITE || request.getCompositeConfig() != null) {
             // Handle composite rate limiting
             CompositeRateLimitResponse compositeResponse = compositeRateLimiterService.checkCompositeRateLimit(
-                effectiveKey, request.getTokens(), request.getCompositeConfig()
+                key, request.getTokens(), request.getCompositeConfig()
             );
             
             // Record traffic event for adaptive learning
             if (adaptiveRateLimitingEnabled) {
-                adaptiveEngine.recordTrafficEvent(effectiveKey, request.getTokens(), compositeResponse.isAllowed());
+                adaptiveEngine.recordTrafficEvent(key, request.getTokens(), compositeResponse.isAllowed());
             }
             
             if (compositeResponse.isAllowed()) {
@@ -173,20 +239,20 @@ public class RateLimitController {
             }
         } else {
             // Standard single-algorithm rate limiting
-            boolean allowed = rateLimiterService.isAllowed(effectiveKey, request.getTokens());
+            boolean allowed = rateLimiterService.isAllowed(key, request.getTokens());
             
             // Record traffic event for adaptive learning
             if (adaptiveRateLimitingEnabled) {
-                adaptiveEngine.recordTrafficEvent(effectiveKey, request.getTokens(), allowed);
+                adaptiveEngine.recordTrafficEvent(key, request.getTokens(), allowed);
             }
             
             // Build adaptive info if enabled
             AdaptiveInfo adaptiveInfo = null;
             if (adaptiveRateLimitingEnabled) {
-                adaptiveInfo = buildAdaptiveInfo(effectiveKey);
+                adaptiveInfo = buildAdaptiveInfo(key);
             }
             
-            RateLimitResponse response = new RateLimitResponse(request.getKey(), request.getTokens(), allowed, adaptiveInfo);
+            RateLimitResponse response = new RateLimitResponse(key, request.getTokens(), allowed, adaptiveInfo);
             
             if (allowed) {
                 return ResponseEntity.ok(response);

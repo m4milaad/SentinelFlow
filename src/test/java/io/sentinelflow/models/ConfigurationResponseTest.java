@@ -39,7 +39,7 @@ class ConfigurationResponseTest {
 
         // When
         ConfigurationResponse response = new ConfigurationResponse(
-            capacity, refillRate, cleanupIntervalMs, keyConfigs, patternConfigs
+            capacity, refillRate, cleanupIntervalMs, RateLimitAlgorithm.TOKEN_BUCKET, keyConfigs, patternConfigs
         );
 
         // Then
@@ -57,7 +57,7 @@ class ConfigurationResponseTest {
     void testNullConfigMaps() {
         // When
         ConfigurationResponse response = new ConfigurationResponse(
-            100, 10, 60000L, null, null
+            100, 10, 60000L, RateLimitAlgorithm.TOKEN_BUCKET, null, null
         );
 
         // Then
@@ -79,7 +79,7 @@ class ConfigurationResponseTest {
         keyConfigs.put("user1", keyConfig);
         
         ConfigurationResponse response = new ConfigurationResponse(
-            100, 10, 60000L, keyConfigs, new HashMap<>()
+            100, 10, 60000L, RateLimitAlgorithm.TOKEN_BUCKET, keyConfigs, new HashMap<>()
         );
 
         // When
@@ -104,7 +104,7 @@ class ConfigurationResponseTest {
 
         // When
         ConfigurationResponse response = new ConfigurationResponse(
-            100, 10, 60000L, emptyKeyConfigs, emptyPatternConfigs
+            100, 10, 60000L, RateLimitAlgorithm.TOKEN_BUCKET, emptyKeyConfigs, emptyPatternConfigs
         );
 
         // Then

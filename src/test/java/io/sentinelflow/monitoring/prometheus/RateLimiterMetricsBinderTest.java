@@ -30,10 +30,10 @@ class RateLimiterMetricsBinderTest {
         // Verify all expected meters are registered
         assertNotNull(registry.find("sentinel_active_keys").gauge(),
             "sentinel_active_keys gauge should be registered");
-        assertNotNull(registry.find("sentinel_requests_allowed_total").gauge(),
-            "sentinel_requests_allowed_total gauge should be registered");
-        assertNotNull(registry.find("sentinel_requests_denied_total").gauge(),
-            "sentinel_requests_denied_total gauge should be registered");
+        assertNotNull(registry.find("sentinel_requests_allowed_total").functionCounter(),
+            "sentinel_requests_allowed_total counter should be registered");
+        assertNotNull(registry.find("sentinel_requests_denied_total").functionCounter(),
+            "sentinel_requests_denied_total counter should be registered");
         assertNotNull(registry.find("sentinel_redis_connected").gauge(),
             "sentinel_redis_connected gauge should be registered");
     }
@@ -59,16 +59,16 @@ class RateLimiterMetricsBinderTest {
         binder.bindTo(registry);
 
         // Initially zero
-        assertEquals(0.0, registry.find("sentinel_requests_allowed_total").gauge().value());
-        assertEquals(0.0, registry.find("sentinel_requests_denied_total").gauge().value());
+        assertEquals(0.0, registry.find("sentinel_requests_allowed_total").functionCounter().count());
+        assertEquals(0.0, registry.find("sentinel_requests_denied_total").functionCounter().count());
 
         // Record some metrics
         metricsService.recordAllowedRequest("test-key");
         metricsService.recordAllowedRequest("test-key");
         metricsService.recordDeniedRequest("test-key");
 
-        assertEquals(2.0, registry.find("sentinel_requests_allowed_total").gauge().value());
-        assertEquals(1.0, registry.find("sentinel_requests_denied_total").gauge().value());
+        assertEquals(2.0, registry.find("sentinel_requests_allowed_total").functionCounter().count());
+        assertEquals(1.0, registry.find("sentinel_requests_denied_total").functionCounter().count());
     }
 
     @Test

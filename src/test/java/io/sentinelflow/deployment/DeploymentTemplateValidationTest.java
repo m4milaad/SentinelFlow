@@ -28,7 +28,7 @@ class DeploymentTemplateValidationTest {
         String[] requiredManifests = {
             "k8s/base/namespace.yaml",
             "k8s/base/configmap.yaml",
-            "k8s/base/secrets.yaml",
+            "k8s/base/kustomization.yaml",
             "k8s/base/rbac.yaml",
             "k8s/base/redis.yaml",
             "k8s/base/deployment.yaml",
@@ -148,7 +148,7 @@ class DeploymentTemplateValidationTest {
         
         String appProperties = (String) data.get("application.properties");
         assertThat(appProperties).contains("spring.profiles.active=production");
-        assertThat(appProperties).contains("spring.redis.host=redis-service");
+        assertThat(appProperties).contains("spring.data.redis.host=redis-service");
         assertThat(appProperties).contains("ratelimiter.capacity=");
         assertThat(appProperties).contains("management.endpoints.web.exposure.include=");
     }
@@ -351,7 +351,6 @@ class DeploymentTemplateValidationTest {
         boolean foundDeployment = false;
         boolean foundService = false;
         boolean foundPVC = false;
-        boolean foundConfigMap = false;
         
         for (Object doc : documents) {
             if (doc instanceof Map) {
@@ -370,9 +369,6 @@ class DeploymentTemplateValidationTest {
                     case "PersistentVolumeClaim":
                         foundPVC = true;
                         break;
-                    case "ConfigMap":
-                        foundConfigMap = true;
-                        break;
                 }
             }
         }
@@ -380,7 +376,6 @@ class DeploymentTemplateValidationTest {
         assertThat(foundDeployment).as("Redis Deployment should be defined").isTrue();
         assertThat(foundService).as("Redis Service should be defined").isTrue();
         assertThat(foundPVC).as("Redis PVC should be defined").isTrue();
-        assertThat(foundConfigMap).as("Redis ConfigMap should be defined").isTrue();
     }
     
     @SuppressWarnings("unchecked")

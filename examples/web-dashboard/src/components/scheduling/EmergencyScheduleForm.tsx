@@ -31,11 +31,11 @@ export const EmergencyScheduleForm = ({ onClose, onSuccess }: EmergencyScheduleF
 
     try {
       await rateLimiterApi.createEmergencySchedule(formData);
-      toast.success('Emergency schedule created successfully');
+      toast.success('Emergency limit set');
       onSuccess();
     } catch (error) {
       console.error('Failed to create emergency schedule:', error);
-      toast.error('Failed to create emergency schedule');
+      toast.error('The emergency limit was not set');
     } finally {
       setLoading(false);
     }
@@ -62,15 +62,15 @@ export const EmergencyScheduleForm = ({ onClose, onSuccess }: EmergencyScheduleF
     <Dialog open onOpenChange={onClose}>
       <DialogContent className="max-w-md">
         <DialogHeader>
-          <DialogTitle className="text-destructive">Create Emergency Rate Limit</DialogTitle>
+          <DialogTitle>Set an emergency limit</DialogTitle>
           <DialogDescription>
-            Temporarily reduce rate limits for emergency situations (e.g., DDoS mitigation)
+            Takes effect right away and ends by itself. Use it to slow down an attack.
           </DialogDescription>
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <Label htmlFor="keyPattern">Key Pattern</Label>
+          <div className="space-y-2">
+            <Label htmlFor="keyPattern">Key or pattern</Label>
             <Input
               id="keyPattern"
               value={formData.keyPattern}
@@ -78,16 +78,16 @@ export const EmergencyScheduleForm = ({ onClose, onSuccess }: EmergencyScheduleF
               placeholder="* (all keys)"
               required
             />
-            <p className="text-xs text-muted-foreground mt-1">
-              Use * for all keys or specify a pattern like api:*
+            <p className="text-sm text-muted-foreground mt-1">
+              * means every key
             </p>
           </div>
 
-          <div>
-            <Label htmlFor="duration">Duration</Label>
+          <div className="space-y-2">
+            <Label htmlFor="duration">Ends after</Label>
             <select
               id="duration"
-              className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="flex h-10 w-full rounded-md border border-input bg-card px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               value={formData.duration}
               onChange={(e) => handleChange('duration', e.target.value)}
             >
@@ -95,13 +95,10 @@ export const EmergencyScheduleForm = ({ onClose, onSuccess }: EmergencyScheduleF
                 <option key={opt.value} value={opt.value}>{opt.label}</option>
               ))}
             </select>
-            <p className="text-xs text-muted-foreground mt-1">
-              How long this emergency limit should remain active
-            </p>
           </div>
 
           <div className="grid gap-4 md:grid-cols-2">
-            <div>
+            <div className="space-y-2">
               <Label htmlFor="capacity">Capacity</Label>
               <Input
                 id="capacity"
@@ -111,8 +108,8 @@ export const EmergencyScheduleForm = ({ onClose, onSuccess }: EmergencyScheduleF
                 required
               />
             </div>
-            <div>
-              <Label htmlFor="refillRate">Refill Rate</Label>
+            <div className="space-y-2">
+              <Label htmlFor="refillRate">Refill per second</Label>
               <Input
                 id="refillRate"
                 type="number"
@@ -123,13 +120,13 @@ export const EmergencyScheduleForm = ({ onClose, onSuccess }: EmergencyScheduleF
             </div>
           </div>
 
-          <div>
-            <Label htmlFor="reason">Reason (Optional)</Label>
+          <div className="space-y-2">
+            <Label htmlFor="reason">Reason (optional)</Label>
             <Textarea
               id="reason"
               value={formData.reason}
               onChange={(e) => handleChange('reason', e.target.value)}
-              placeholder="e.g., DDoS attack detected from IP range x.x.x.x"
+              placeholder="What is going on"
               rows={3}
             />
           </div>
@@ -139,7 +136,7 @@ export const EmergencyScheduleForm = ({ onClose, onSuccess }: EmergencyScheduleF
               Cancel
             </Button>
             <Button type="submit" variant="destructive" disabled={loading}>
-              {loading ? 'Creating...' : 'Create Emergency Limit'}
+              {loading ? 'Setting' : 'Set emergency limit'}
             </Button>
           </div>
         </form>

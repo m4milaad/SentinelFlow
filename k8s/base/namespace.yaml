@@ -18,10 +18,10 @@ spec:
   hard:
     requests.cpu: "4"
     requests.memory: 8Gi
-    limits.cpu: "8"
+    limits.cpu: "16"
     limits.memory: 16Gi
     persistentvolumeclaims: "2"
-    pods: "10"
+    pods: "15"  # 10 app pods + Redis + rolling update
     services: "5"
 ---
 apiVersion: v1

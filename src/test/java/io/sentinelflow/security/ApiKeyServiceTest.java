@@ -1,8 +1,10 @@
 package io.sentinelflow.security;
 
 import io.sentinelflow.config.SecurityConfiguration;
+import io.sentinelflow.storage.InMemorySharedStore;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.ObjectMapper;
 
 import java.util.Arrays;
 
@@ -16,7 +18,8 @@ public class ApiKeyServiceTest {
     @BeforeEach
     public void setUp() {
         securityConfiguration = new SecurityConfiguration();
-        apiKeyService = new ApiKeyService(securityConfiguration);
+        apiKeyService = new ApiKeyService(securityConfiguration,
+            new ApiKeyRegistry(new InMemorySharedStore(), new ObjectMapper()));
     }
 
     @Test

@@ -1,5 +1,6 @@
 package io.sentinelflow.ratelimit;
 
+import io.sentinelflow.adaptive.AdaptiveRateLimitEngine;
 import io.sentinelflow.monitoring.MetricsService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -23,6 +24,9 @@ public class RateLimiterService {
     private final ConcurrentHashMap<String, BucketHolder> buckets;
     private final ScheduledExecutorService cleanupExecutor;
     private final MetricsService metricsService;
+    private SentinelFlowService distributedService;
+    private InMemoryRateLimiterBackend localBackend;
+    private AdaptiveRateLimitEngine adaptiveEngine;
 
     @Autowired
     public RateLimiterService(ConfigurationResolver configurationResolver, 
@@ -96,29 +100,48 @@ public class RateLimiterService {
         static final ConfigurationResolver RESOLVER = new ConfigurationResolver(INSTANCE);
     }
 
+    /** Keep the counters in Redis. Absent when ratelimiter.redis.enabled=false. */
+    @Autowired(required = false)
+    public void setDistributedService(SentinelFlowService distributedService) {
+        this.distributedService = distributedService;
+    }
+
+    /** Holds the parts of composite limits when Redis is disabled. */
+    @Autowired(required = false)
+    public void setLocalBackend(InMemoryRateLimiterBackend localBackend) {
+        this.localBackend = localBackend;
+    }
+
+    @Autowired(required = false)
+    public void setAdaptiveEngine(AdaptiveRateLimitEngine adaptiveEngine) {
+        this.adaptiveEngine = adaptiveEngine;
+    }
+
+    /** The limits enforced for a key right now, including manual overrides and adaptive changes. */
+    private RateLimitConfig effectiveConfig(String key) {
+        RateLimitConfig config = configurationResolver.resolveConfig(key);
+        return adaptiveEngine != null ? adaptiveEngine.applyTo(key, config) : config;
+    }
+
     public boolean isAllowed(String key, int tokens) {
+        return isAllowed(key, tokens, effectiveConfig(key));
+    }
+
+    /**
+     * Check a key against the given limits instead of the ones configured for it.
+     */
+    public boolean isAllowed(String key, int tokens, RateLimitConfig config) {
         if (tokens <= 0) {
             logger.warn("Invalid token request: key={}, tokens={}", key, tokens);
             return false;
         }
 
         long startTime = System.currentTimeMillis();
-        BucketHolder holder = buckets.computeIfAbsent(key, k -> {
-            RateLimitConfig config = configurationResolver.resolveConfig(k);
-            RateLimiter rateLimiter = createRateLimiter(config);
-            logger.debug("Created new bucket for key={}, capacity={}, refillRate={}, algorithm={}", 
-                    k, config.getCapacity(), config.getRefillRate(), config.getAlgorithm());
-            
-            // Record bucket creation metric
-            if (metricsService != null) {
-                metricsService.recordBucketCreation(k);
-            }
-            
-            return new BucketHolder(rateLimiter, config);
-        });
-        
+        BucketHolder holder = getOrCreateHolder(key, config);
         holder.updateAccessTime();
-        boolean allowed = holder.tryConsume(tokens);
+        boolean allowed = distributedService != null
+            ? distributedService.isAllowed(key, tokens, config)
+            : holder.tryConsume(tokens);
         long processingTime = System.currentTimeMillis() - startTime;
         
         // Structured logging for rate limit events
@@ -159,57 +182,32 @@ public class RateLimiterService {
         return allowed;
     }
     
-    /**
-     * Factory method to create the appropriate rate limiter based on configuration.
-     */
-    private RateLimiter createRateLimiter(RateLimitConfig config) {
-        switch (config.getAlgorithm()) {
-            case TOKEN_BUCKET:
-                return new TokenBucket(config.getCapacity(), config.getRefillRate());
-            case SLIDING_WINDOW:
-                return new SlidingWindow(config.getCapacity(), config.getRefillRate());
-            case FIXED_WINDOW:
-                return new FixedWindow(config.getCapacity(), config.getRefillRate());
-            case LEAKY_BUCKET:
-                // For leaky bucket, capacity is queue capacity and refillRate is leak rate
-                return new LeakyBucket(config.getCapacity(), config.getRefillRate());
-            case COMPOSITE:
-                return createCompositeRateLimiter(config);
-            default:
-                throw new IllegalArgumentException("Unknown algorithm: " + config.getAlgorithm());
+    private BucketHolder getOrCreateHolder(String key, RateLimitConfig config) {
+        BucketHolder existing = buckets.get(key);
+        if (existing != null && existing.config.equals(config)) {
+            return existing;
         }
-    }
-    
-    /**
-     * Create a composite rate limiter from configuration.
-     * For now, creates a simple composite with default components.
-     */
-    private RateLimiter createCompositeRateLimiter(RateLimitConfig config) {
-        // For basic composite support, create a simple multi-algorithm composite
-        // This will be enhanced when we add full composite configuration support
-        java.util.List<LimitComponent> components = new java.util.ArrayList<>();
-        
-        // Add a token bucket component
-        components.add(new LimitComponent(
-            "token_bucket", 
-            new TokenBucket(config.getCapacity(), config.getRefillRate()),
-            1.0, 1, "PRIMARY"
-        ));
-        
-        // Add a sliding window component for stricter enforcement
-        components.add(new LimitComponent(
-            "sliding_window",
-            new SlidingWindow(config.getCapacity() / 2, config.getRefillRate()),
-            1.0, 2, "SECONDARY"
-        ));
-        
-        return new CompositeRateLimiter(components, CombinationLogic.ALL_MUST_PASS);
+        return buckets.compute(key, (k, old) -> {
+            if (old != null && old.config.equals(config)) {
+                return old;
+            }
+            logger.debug("Created new bucket for key={}, capacity={}, refillRate={}, algorithm={}",
+                    k, config.getCapacity(), config.getRefillRate(), config.getAlgorithm());
+            if (old == null && metricsService != null) {
+                metricsService.recordBucketCreation(k);
+            }
+            return new BucketHolder(
+                InMemoryRateLimiterBackend.createRateLimiter(config, old != null ? old.rateLimiter : null), config);
+        });
     }
 
     /**
      * Get current token count for logging purposes.
      */
     private int getCurrentTokens(BucketHolder holder) {
+        if (distributedService != null) {
+            return -1; // The count is in Redis, not worth another round trip for a log line
+        }
         if (holder.rateLimiter instanceof TokenBucket) {
             return ((TokenBucket) holder.rateLimiter).getCurrentTokens();
         } else if (holder.rateLimiter instanceof FixedWindow) {
@@ -272,6 +270,12 @@ public class RateLimiterService {
      */
     public void clearBuckets() {
         buckets.clear();
+        if (distributedService != null) {
+            distributedService.clearAllBuckets();
+        }
+        if (localBackend != null) {
+            localBackend.clear();
+        }
         configurationResolver.clearCache();
     }
 
@@ -281,21 +285,23 @@ public class RateLimiterService {
      * @return the configuration or null if not found
      */
     public RateLimitConfig getKeyConfiguration(String key) {
-        BucketHolder holder = buckets.get(key);
-        if (holder != null) {
-            return holder.config;
-        }
-        // If no active bucket, resolve configuration without creating bucket
-        return configurationResolver.resolveConfig(key);
+        return effectiveConfig(key);
     }
 
     /**
-     * Remove a specific key's bucket.
+     * Remove a specific key's bucket and the parts of its composite limits.
      * @param key the key to remove
      * @return true if the key was removed, false if not found
      */
     public boolean removeKey(String key) {
-        return buckets.remove(key) != null;
+        boolean removed = buckets.remove(key) != null;
+        if (distributedService != null) {
+            removed |= distributedService.removeKey(key);
+        }
+        if (localBackend != null) {
+            removed |= localBackend.remove(key);
+        }
+        return removed;
     }
 
     /**

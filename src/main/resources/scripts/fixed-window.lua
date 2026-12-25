@@ -24,8 +24,9 @@ local window_start = window_data[2]
 -- Calculate current window start time
 local current_window_start = math.floor(current_time / window_duration) * window_duration
 
--- Initialize or reset window if needed
-if window_start == false or window_start == nil or tonumber(window_start) ~= current_window_start then
+-- Initialize or reset window if needed. Only move forward: an instance whose clock is
+-- slightly behind must not reopen the previous window and reset the count.
+if window_start == false or window_start == nil or tonumber(window_start) < current_window_start then
     -- New window, reset counter
     current_count = 0
     window_start = current_window_start
@@ -48,6 +49,11 @@ elseif tokens_to_consume > 0 and remaining_tokens >= tokens_to_consume then
 else
     -- Cannot consume, not enough capacity
     success = 0
+end
+
+-- Reading the state (0 tokens) must not create a window
+if tokens_to_consume == 0 then
+    return {success, remaining_tokens, current_count, window_start, current_time}
 end
 
 -- Update window state

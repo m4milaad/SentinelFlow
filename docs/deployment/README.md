@@ -16,7 +16,7 @@ This guide covers various deployment options for the SentinelFlow service.
 
 ### System Requirements
 
-- **Java**: OpenJDK 21 or later
+- **Java**: OpenJDK 25 or later
 - **Redis**: Version 6.0 or later
 - **Memory**: Minimum 512MB RAM (2GB+ recommended for production)
 - **CPU**: 2+ cores recommended
@@ -64,9 +64,9 @@ Create `application-dev.properties`:
 spring.profiles.active=dev
 
 # Redis configuration
-spring.redis.host=localhost
-spring.redis.port=6379
-spring.redis.database=0
+spring.data.redis.host=localhost
+spring.data.redis.port=6379
+spring.data.redis.database=0
 
 # Rate limiter defaults (permissive for development)
 ratelimiter.capacity=100
@@ -116,7 +116,10 @@ docker build -t rate-limiter:latest .
 docker run -d \
   --name rate-limiter \
   -p 8080:8080 \
-  -e SPRING_REDIS_HOST=redis \
+  -e SPRING_DATA_REDIS_HOST=redis \
+  -e SPRING_PROFILES_ACTIVE=docker \
+  -e API_KEYS=your-api-key \
+  -e ADMIN_PASSWORD=your-admin-password \
   --link redis:redis \
   rate-limiter:latest
 ```
@@ -131,11 +134,9 @@ services:
   redis:
     image: redis:8-alpine
     restart: unless-stopped
-    command: redis-server --appendonly yes --maxmemory 512mb --maxmemory-policy allkeys-lru
+    command: redis-server --appendonly yes --maxmemory 512mb --maxmemory-policy volatile-lru
     volumes:
       - redis_data:/data
-    ports:
-      - "6379:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 10s
@@ -149,14 +150,17 @@ services:
       - "8080:8080"
     environment:
       - SPRING_PROFILES_ACTIVE=production
-      - SPRING_REDIS_HOST=redis
-      - SPRING_REDIS_PORT=6379
+      - SPRING_DATA_REDIS_HOST=redis
+      - SPRING_DATA_REDIS_PORT=6379
+      - API_KEYS=${API_KEYS}
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD}
+      - ADMIN_JWT_SIGNING_KEY=${ADMIN_JWT_SIGNING_KEY}
       - JAVA_OPTS=-Xmx1g -Xms512m
     depends_on:
       redis:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8080/actuator/health"]
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:8080/actuator/health/readiness"]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -166,6 +170,8 @@ volumes:
 ```
 
 ## Kubernetes Deployment
+
+Ready-to-use manifests are in [k8s/](../../k8s/README.md). The files below show the parts.
 
 ### ConfigMap
 
@@ -178,8 +184,8 @@ metadata:
 data:
   application.properties: |
     spring.profiles.active=production
-    spring.redis.host=redis-service
-    spring.redis.port=6379
+    spring.data.redis.host=redis-service
+    spring.data.redis.port=6379
     
     # Rate limiter configuration
     ratelimiter.capacity=10
@@ -187,7 +193,7 @@ data:
     ratelimiter.cleanupIntervalMs=60000
     
     # Actuator
-    management.endpoints.web.exposure.include=health,metrics,prometheus
+    management.endpoints.web.exposure.include=health,info,prometheus
     management.endpoint.health.show-details=when-authorized
 ```
 
@@ -366,8 +372,8 @@ kubectl logs -f deployment/rate-limiter
 
 1. **API Key Management**:
    ```properties
-   # Use environment variables for sensitive data
-   ratelimiter.api.keys=${API_KEYS:}
+   # Already the default: set the API_KEYS environment variable
+   ratelimiter.security.api-keys.valid-keys=${API_KEYS:}
    ```
 
 2. **Network Security**:
@@ -376,12 +382,10 @@ kubectl logs -f deployment/rate-limiter
    - Implement IP whitelisting if needed
 
 3. **Authentication**:
-   ```yaml
-   # Add authentication to actuator endpoints
-   management.security.enabled=true
-   spring.security.user.name=${ADMIN_USERNAME:admin}
-   spring.security.user.password=${ADMIN_PASSWORD:changeme}
-   ```
+   - Use the `production` profile: it refuses to start without `API_KEYS`, `ADMIN_PASSWORD` and `ADMIN_JWT_SIGNING_KEY`
+   - Use the same `ADMIN_JWT_SIGNING_KEY` on every instance
+   - Behind a proxy, set `server.forward-headers-strategy=native`, and make sure nobody can bypass the proxy
+   - `/actuator/prometheus` is public: do not route it to the internet
 
 ### Performance Tuning
 
@@ -394,17 +398,17 @@ kubectl logs -f deployment/rate-limiter
    ```bash
    # Redis performance tuning
    maxmemory 1gb
-   maxmemory-policy allkeys-lru
+   maxmemory-policy volatile-lru
    tcp-keepalive 60
    timeout 300
    ```
 
 3. **Connection Pooling**:
    ```properties
-   spring.redis.lettuce.pool.max-active=20
-   spring.redis.lettuce.pool.max-idle=10
-   spring.redis.lettuce.pool.min-idle=5
-   spring.redis.lettuce.pool.max-wait=1000ms
+   spring.data.redis.lettuce.pool.max-active=20
+   spring.data.redis.lettuce.pool.max-idle=10
+   spring.data.redis.lettuce.pool.min-idle=5
+   spring.data.redis.lettuce.pool.max-wait=1000ms
    ```
 
 4. **Frontend Origins**:
@@ -421,8 +425,8 @@ kubectl logs -f deployment/rate-limiter
 
 1. **Redis Clustering**:
    ```properties
-   spring.redis.cluster.nodes=redis1:6379,redis2:6379,redis3:6379
-   spring.redis.cluster.max-redirects=3
+   spring.data.redis.cluster.nodes=redis1:6379,redis2:6379,redis3:6379
+   spring.data.redis.cluster.max-redirects=3
    ```
 
 2. **Application Clustering**:
@@ -513,7 +517,7 @@ groups:
    redis-cli --latency-history -h redis-host
    
    # Monitor application metrics
-   curl http://localhost:8080/actuator/metrics
+   curl http://localhost:8080/actuator/prometheus
    ```
 
 ### Log Analysis
@@ -533,8 +537,8 @@ logging.pattern.console=%d{HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n
 curl http://localhost:8080/actuator/health
 
 # Detailed health info
-curl http://localhost:8080/actuator/health/redis
+curl http://localhost:8080/actuator/health/readiness
 
 # Metrics endpoint
-curl http://localhost:8080/actuator/metrics/rate.limiter.requests
+curl http://localhost:8080/actuator/prometheus
 ```

@@ -6,85 +6,38 @@ A comprehensive, real-time dashboard for monitoring and managing distributed rat
 
 ## 🚀 Features
 
-### 📊 Real-time Monitoring Dashboard
-- **Live Metrics**: Real-time tracking of active keys, requests per second, success rates
-- **Interactive Charts**: Time-series visualization with 5-second updates
-- **Algorithm Performance**: Compare Token Bucket, Sliding Window, Fixed Window, and Leaky Bucket algorithms
-- **Activity Feed**: Live stream of rate limiting decisions and events
-- **Health Monitoring**: Backend connectivity and Redis health status
+- **Dashboard**: requests per second, share of rejected requests, keys over the limit, traffic of the last 5 minutes, busiest keys. Updated every 5 seconds.
+- **Keys**: create, regenerate, disable and delete API keys, also several at once, with a usage chart. Active keys with their limits. Access log with filters and CSV export.
+- **Configuration**: default limit, limits for groups of keys (`user:*`) and for single keys. Look up which limit applies to a key. Templates, and import and export as CSV or JSON.
+- **Scheduling**: limits for certain times, and emergency limits that end by themselves.
+- **Adaptive**: what the adaptive rules did to each key, and manual overrides.
+- **Load testing**: the server sends itself real requests. Five patterns, timeout, headers, algorithm, stop, saved setups, response times.
+- **Algorithms**: compare the algorithms side by side with the same simulated traffic.
+- **Analytics**: traffic of the last 70 days, custom periods, CSV and JSON export, scheduled reports.
 
-### 🔧 Algorithm Simulation & Testing
-- **Algorithm Comparison**: Side-by-side testing of different rate limiting algorithms
-- **Traffic Pattern Simulation**: Generate steady, bursty, spike, or custom traffic patterns
-- **Real-time Visualization**: Live charts showing token levels and request handling
-- **Performance Analytics**: Detailed statistics on rejection rates, response times, and efficiency
-- **Interactive Configuration**: Adjust capacity, refill rates, and time windows on the fly
-
-### 📈 Advanced Analytics
-- **Historical Data Analysis**: Performance trends over configurable time ranges (1h, 24h, 7d, 30d)
-- **Top Keys Analysis**: Identify most active keys and their usage patterns
-- **Algorithm Performance Metrics**: Memory usage, efficiency scores, and throughput comparison
-- **Usage Trends**: Visualize traffic patterns and identify peak usage periods
-- **Smart Alerts**: Automated notifications for spikes, degradation, and anomalies
-- **Data Export**: CSV and JSON export functionality for external analysis
-
-### 🔑 API Key Management
-- **Comprehensive Key Management**: Create, view, edit, and delete API keys
-- **Advanced Access Control**: IP whitelisting/blacklisting support
-- **Usage Statistics**: Track total requests, success rates, and rate limiting events
-- **Bulk Operations**: Mass activate, deactivate, delete, or export keys
-- **Access Logs**: Detailed request history with IP addresses and response times
-- **Key Regeneration**: Secure key rotation functionality
-
-### ⚙️ Configuration Management
-- **Global Configuration**: System-wide defaults for capacity, refill rates, and cleanup intervals
-- **Per-Key Configuration**: Individual rate limiting rules for specific keys
-- **Pattern-Based Rules**: Wildcard pattern matching for flexible configuration
-- **Hierarchical Configuration**: Override global settings with specific rules
-- **Configuration Visualization**: Interactive hierarchy display
-- **Import/Export**: Backup and restore configurations via JSON/CSV
-
-### 🧪 Load Testing Suite
-- **Traffic Pattern Generation**: Constant, ramp-up, spike, and step-load patterns
-- **Configurable Parameters**: Request rate, duration, concurrency, and timeout settings
-- **Real-time Monitoring**: Live metrics during test execution
-- **Performance Analysis**: P50, P95, P99 response times and success rates
-- **Historical Test Results**: Compare performance across different test runs
-- **Test Configuration Management**: Save and reuse test configurations
-
-### 🎨 User Experience
-- **Modern UI**: Clean, responsive design with dark/light theme support
-- **Keyboard Shortcuts**: Efficient navigation with hotkeys (Alt+D for Dashboard, Alt+A for Algorithms, etc.)
-- **Mobile Responsive**: Optimized for desktop, tablet, and mobile devices
-- **Accessibility**: WCAG compliant with proper ARIA labels and keyboard navigation
-- **Real-time Updates**: Live data streaming with WebSocket-like polling
-- **Error Handling**: Graceful error states with retry mechanisms
+Dark and light mode, usable on phones. `Ctrl K` opens the page search; Alt+D, Alt+A, Alt+C, Alt+L and Alt+K on the dashboard open Dashboard, Algorithms, Configuration, Load testing and Keys.
 
 ## 🛠 Technology Stack
 
 ### Frontend
-- **React 18** - Modern React with hooks and concurrent features
+- **React 19** - Modern React with hooks and concurrent features
 - **TypeScript** - Type-safe development with excellent IDE support
 - **Vite** - Fast build tool with hot module replacement
-- **React Router** - Client-side routing with nested routes
 - **Tailwind CSS** - Utility-first CSS framework with custom design system
 - **shadcn/ui** - High-quality, accessible UI component library
 - **Recharts** - Composable charting library for React
-- **React Query** - Server state management with caching
 - **Sonner** - Beautiful toast notifications
 - **Lucide React** - Consistent icon library
 
 ### Development Tools
 - **ESLint** - Code linting with modern rules
 - **TypeScript** - Static type checking
-- **PostCSS** - CSS processing with autoprefixer
-- **Lovable** - AI-powered development platform integration
 
 ### Backend Integration
 - **REST API** - HTTP-based API communication
 - **Real-time Polling** - Live data updates every 5 seconds
 - **Error Handling** - Robust error handling with user feedback
-- **Authentication** - Basic auth for admin endpoints
+- **Authentication** - Login with an admin account; the token is kept until the tab is closed
 - **CORS Support** - Cross-origin resource sharing configuration
 
 ## 🔌 Backend Integration Architecture
@@ -96,15 +49,9 @@ The dashboard connects to a sentinelflow backend running on **http://localhost:8
 #### **Dashboard Page** (`/`)
 - **Status**: ✅ **Fully Connected to Real Backend**
 - **Data Source**: `/metrics` endpoint (polled every 5 seconds via AppContext)
-- **Real-time Metrics**:
-  - `activeKeys` - Count of keys from `realtimeMetrics.keyMetrics`
-  - `requestsPerSecond` - Calculated from metric deltas between polls
-  - `successRate` - Computed from `totalAllowedRequests / totalRequests`
-  - `timeSeriesData` - Built from actual polling updates (last 10 data points)
-- **Algorithm Distribution**: Fetched from `/admin/keys` endpoint every 30 seconds
-- **Activity Feed**: Generated from real key access patterns (`lastAccessTime`)
-- **Health Check**: `/actuator/health` for backend/Redis status
-- **Adaptive Status Card**: Shows ML-driven adaptive rate limiting status
+- **Traffic**: difference between two polls, kept for 5 minutes (`src/lib/traffic.ts`)
+- **Active keys**: `/admin/keys`, every 10 seconds
+- **Limits tab**: `/api/ratelimit/adaptive/{key}/status`, every 30 seconds
 
 #### **Adaptive Rate Limiting Page** (`/adaptive`) 🆕
 - **Status**: ✅ **Fully Connected to Real Backend**
@@ -116,8 +63,7 @@ The dashboard connects to a sentinelflow backend running on **http://localhost:8
 - **Features**:
   - Real-time adaptive configuration display
   - Key status table with mode (STATIC/ADAPTIVE/LEARNING/OVERRIDE)
-  - Confidence meters and progress bars
-  - Reasoning explanations from ML model
+  - Reasoning of the adaptive rules
   - Manual override controls for emergency intervention
   - Auto-refresh every 30 seconds
 - **New in v1.2**: Integrated with backend adaptive rate limiting engine
@@ -131,38 +77,21 @@ The dashboard connects to a sentinelflow backend running on **http://localhost:8
   - `DELETE /api/ratelimit/config/keys/{key}` - Remove key config
 - **Features**: CRUD operations for global, per-key, and pattern-based configurations
 
-#### **API Keys Page** (`/api-keys`)
+#### **Keys Page** (`/api-keys`)
 - **Status**: ✅ **Fully Connected to Real Backend**
-- **Endpoints**:
-  - `GET /admin/keys` (requires Basic Auth: admin/admin123)
-- **Real Data**:
-  - Active keys with capacity, algorithm, last access time
-  - Key statistics (total/active counts)
-- **Mock Data**:
-  - ⚠️ Access logs (backend endpoint not yet implemented)
+- **Endpoints**: `/admin/api-keys`, `/admin/access-log`, `GET /admin/keys`, `GET /metrics`, `POST /api/ratelimit/config/keys/{key}`
+- **Note**: API keys are what callers sign in with, active keys are what is limited. Keys from `API_KEYS` are listed but can only be changed on the server.
 
 #### **Load Testing Page** (`/load-testing`)
 - **Status**: ✅ **Fully Connected to Real Backend**
-- **Endpoint**: `POST /api/benchmark/run`
-- **Backend Execution**:
-  - Real concurrent load testing via `BenchmarkController`
-  - Actual rate limiter checks against Redis/in-memory backend
-  - Production-grade performance metrics (throughput, success rate, duration)
-- **Parameters**:
-  - `concurrentThreads`, `requestsPerThread`, `durationSeconds`
-  - `tokensPerRequest`, `delayBetweenRequestsMs`, `keyPrefix`
-- **Returns**: Real performance data from sentinelflow
-
-### Demo/Educational Features (⚠️ Mock Data)
+- **Endpoints**: `/api/load-tests`, `/current`, `/{id}/stop`, `/results`, `/setups`
 
 #### **Analytics Page** (`/analytics`)
-- **Status**: ⚠️ **Demo Data Only**
-- **Reason**: Requires time-series database backend (InfluxDB, Prometheus, TimescaleDB)
-- **Missing Backend**: 
-  - Historical data storage and aggregation
-  - `/api/analytics/*` endpoints for trends, top keys, performance metrics
-- **Current Implementation**: Client-side simulated data for preview purposes
-- **Future**: See [Analytics Feature Roadmap](#analytics-feature-roadmap)
+- **Status**: ✅ **Fully Connected to Real Backend**
+- **Endpoints**: `/api/analytics/report`, `/api/analytics/schedules`, `/api/analytics/reports`
+- **Data**: per minute for 3 hours, per 5 minutes for 3 days, per half hour for 70 days. Per key for the 500 first keys of each hour, the rest is counted together.
+
+### Educational Features
 
 #### **Algorithms Page** (`/algorithms`)
 - **Status**: 🎓 **Educational Client-Side Simulation**
@@ -215,9 +144,9 @@ AppContext (React)
             └─► Dashboard consumes via useApp() hook
 
 LoadTesting Page
-  └─► POST /api/benchmark/run (one-time request)
-       └─► Backend executes concurrent load test
-            └─► Returns real performance metrics
+  └─► POST /api/load-tests (runs in the background)
+       └─► Poll /api/load-tests/current every second
+            └─► POST /api/load-tests/{id}/stop to end it early
 
 Configuration Page
   └─► GET/POST/DELETE /api/ratelimit/config/*
@@ -225,41 +154,11 @@ Configuration Page
             └─► Returns current config state
 ```
 
-### Analytics Feature Roadmap
-
-To implement real analytics features, the backend needs:
-
-1. **Time-Series Database Integration**
-   - InfluxDB, Prometheus, or TimescaleDB
-   - Store historical metrics with timestamps
-   - Efficient aggregation queries
-
-2. **Backend Endpoints**
-   ```
-   GET /api/analytics/performance?timeRange=24h
-   GET /api/analytics/top-keys?limit=10&sortBy=requests
-   GET /api/analytics/algorithm-performance
-   GET /api/analytics/usage-trends?interval=1h
-   GET /api/analytics/alerts?severity=high
-   ```
-
-3. **Data Collection**
-   - Metrics streaming to time-series DB
-   - Scheduled aggregation jobs
-   - Alert threshold monitoring
-
-4. **Export Functionality**
-   - CSV/JSON generation on backend
-   - Date range filtering
-   - Compressed archive downloads
-
-See [GitHub Issue #XXX](https://github.com/m4milaad/sentinelflow/issues) for implementation tracking.
-
 ## 🚀 Quick Start
 
 ### Prerequisites
-- **Node.js 18+** and npm
-- **Java 21** for backend (required for real data)
+- **Node.js 22.13+** and npm
+- **Java 25** for backend (required for real data)
 - **Docker** (optional, for Redis)
 - A sentinelflow backend running on `localhost:8080`
 
@@ -317,10 +216,10 @@ curl -X POST http://localhost:8080/api/ratelimit/check \
 
 # Repeat several times and watch Dashboard update
 # You should see:
-# - Active Keys increase
-# - Requests/Second change
-# - Time series chart update
-# - Activity feed show new events
+# - Active keys increase
+# - Requests per second change
+# - Traffic chart move
+# - Latest traffic show the key
 ```
 
 ### Installation
@@ -351,16 +250,22 @@ The dashboard expects a rate limiter backend with the following endpoints:
 - `DELETE /api/ratelimit/config/keys/{key}` - Remove key config
 
 #### Adaptive Rate Limiting API 🆕
-- `GET /api/ratelimit/adaptive/{key}/status` - Get adaptive status with ML reasoning
+- `GET /api/ratelimit/adaptive/{key}/status` - Get adaptive status with reasoning
 - `GET /api/ratelimit/adaptive/config` - Get adaptive configuration
 - `POST /api/ratelimit/adaptive/{key}/override` - Set manual override
 - `DELETE /api/ratelimit/adaptive/{key}/override` - Remove manual override
 
-#### Admin API (Basic Auth: admin/admin123)
+#### Admin API
 - `GET /admin/keys` - Get active keys and statistics
+- `/admin/api-keys` - Manage API keys
+- `GET /admin/access-log` - The latest checks
 
-#### Benchmarking API
-- `POST /api/benchmark/run` - Execute load test with real backend
+#### Analytics API
+- `GET /api/analytics/report` - Traffic in a period
+- `/api/analytics/schedules`, `/api/analytics/reports` - Scheduled reports
+
+#### Load Test API
+- `/api/load-tests` - Start, follow and stop load tests, saved setups
 
 #### Monitoring API
 - `GET /metrics` - System metrics and performance data (polled every 5s)
@@ -374,13 +279,10 @@ See backend documentation for complete API reference.
 src/
 ├── components/           # Reusable React components
 │   ├── ui/              # shadcn/ui base components
-│   ├── layout/          # Layout components (Sidebar, TopNav)
+│   ├── layout/          # Page frame, sidebar and page search
 │   ├── dashboard/       # Dashboard-specific components
-│   ├── algorithms/      # Algorithm simulation components
-│   ├── analytics/       # Analytics and reporting components
-│   ├── apikeys/         # API key management components
-│   ├── configuration/   # Configuration management components
-│   └── loadtest/        # Load testing components
+│   ├── limits/          # Forms and tables for limits
+│   └── scheduling/      # Schedule forms
 ├── contexts/            # React context providers
 ├── hooks/               # Custom React hooks
 ├── lib/                 # Utility functions and configurations
@@ -390,33 +292,6 @@ src/
 ├── utils/               # Helper functions and simulators
 └── App.tsx             # Main application component
 ```
-
-## 🎯 Key Components
-
-### Dashboard (`/`)
-Real-time monitoring with live metrics, charts, and activity feeds. Now includes an **Adaptive Status Card** showing ML-driven rate limiting insights.
-
-### Adaptive Rate Limiting (`/adaptive`) 🆕
-ML-driven adaptive rate limiting dashboard with:
-- Configuration overview (enabled status, evaluation interval, thresholds)
-- Key status table with mode, confidence, and reasoning
-- Manual override controls for emergency intervention
-- Real-time updates every 30 seconds
-
-### Algorithms (`/algorithms`)
-Interactive algorithm comparison with traffic simulation and performance analysis.
-
-### Analytics (`/analytics`)
-Historical performance analysis with trends, top keys, and alerts.
-
-### Configuration (`/configuration`)
-Comprehensive configuration management with global, key-specific, and pattern-based rules.
-
-### API Keys (`/api-keys`)
-Complete API key lifecycle management with usage tracking and access control.
-
-### Load Testing (`/load-testing`)
-Performance testing suite with configurable traffic patterns and detailed metrics.
 
 ## 🔧 Configuration
 
@@ -433,8 +308,7 @@ VITE_DEV_MODE=true
 The project uses Vite with:
 - React SWC plugin for fast compilation
 - Path aliases (@/* for src/*)
-- Development server on port 8081
-- Component tagging for development
+- Development server on port 5173
 
 ### Theme Customization
 The design system is built on Tailwind CSS with custom tokens:
@@ -447,7 +321,6 @@ The design system is built on Tailwind CSS with custom tokens:
 
 ### Real-time Updates
 - 5-second polling interval for live metrics
-- Efficient data caching with React Query
 - Optimized re-renders with React.memo and useMemo
 - Background updates without UI blocking
 
@@ -458,17 +331,16 @@ The design system is built on Tailwind CSS with custom tokens:
 - Performance metrics calculation (rejection rate, response time, efficiency)
 
 ### Load Testing
-- Client-side traffic simulation
-- Configurable request patterns and concurrency
-- Real-time metrics collection and visualization
-- Historical test result comparison
+- Real HTTP requests sent by the server, not by the browser
+- Response times at 50, 95 and 99%
+- The last 30 tests are kept on the server
 
 ## 🛡 Security Features
 
 - **Input Validation**: Client-side validation with server-side verification
 - **XSS Protection**: Sanitized user inputs and safe HTML rendering
 - **CORS Handling**: Proper cross-origin request configuration
-- **Authentication**: Basic auth for admin endpoints
+- **Authentication**: Login with an admin account; the token is kept until the tab is closed
 - **Rate Limiting**: Built-in protection against API abuse
 
 ## 🚀 Deployment
@@ -486,7 +358,7 @@ npm run preview
 
 ### Docker (Optional)
 ```dockerfile
-FROM node:18-alpine
+FROM node:24-alpine
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci --only=production
@@ -498,7 +370,7 @@ CMD ["npm", "run", "preview"]
 
 ## 📖 API Integration
 
-The dashboard integrates with a sentinelflow backend. See [API_INTEGRATION.md](./API_INTEGRATION.md) for:
+The dashboard integrates with a sentinelflow backend. See [API.md](../../docs/API.md) for:
 - Complete API endpoint documentation
 - Request/response schemas
 - Authentication requirements
@@ -509,23 +381,23 @@ The dashboard integrates with a sentinelflow backend. See [API_INTEGRATION.md](.
 
 ### 📊 Live Monitoring Dashboard
 ![Dashboard](public/screenshots/dashboard-preview.png)
-Real-time metrics with live charts, algorithm distribution, and activity feed.
+Requests per second, rejected requests, active and busiest keys.
 
 ### 🧪 Load Testing Interface
 ![Load Testing](public/screenshots/load-testing-preview.png)
-Execute production-grade load tests with real-time progress and comprehensive results.
+Let the server send itself traffic and see how much gets through.
 
 ### ⚙️ Configuration Management
 ![Configuration](public/screenshots/configuration-preview.png)
-Manage global, per-key, and pattern-based rate limiting configurations.
+Default limit, limits for groups of keys and for single keys.
 
-### 🔑 API Keys Management
-![API Keys](public/screenshots/api-keys-preview.png)
-Track active keys with statistics, admin controls, and bulk operations.
+### 🔑 Keys
+![Keys](public/screenshots/api-keys-preview.png)
+API keys, active keys and the access log.
 
 ### 📈 Analytics & Trends
 ![Analytics](public/screenshots/analytics-preview.png)
-Historical performance analysis with time-series data *(demo preview - requires time-series database backend)*.
+Traffic of the last 70 days with exports and scheduled reports.
 
 ### 🧮 Algorithm Comparison
 ![Algorithms](public/screenshots/algorithms-preview.png)
@@ -550,7 +422,7 @@ Interactive educational tool for understanding and comparing rate limiting algor
 
 ## 📄 License
 
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+This project is licensed under the MIT License - see the [LICENSE](../../LICENSE.md) file for details.
 
 ## 🙏 Acknowledgments
 

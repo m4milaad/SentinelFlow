@@ -90,6 +90,31 @@ public class RateLimitControllerTest {
         }
         
         @Bean
+        public io.sentinelflow.adaptive.AnomalyDetector anomalyDetector() {
+            return mock(io.sentinelflow.adaptive.AnomalyDetector.class);
+        }
+
+        @Bean
+        public io.sentinelflow.security.abuse.AbuseMitigationService abuseMitigationService() {
+            return mock(io.sentinelflow.security.abuse.AbuseMitigationService.class);
+        }
+
+        @Bean
+        public io.sentinelflow.loadtest.LoadTestService loadTestService() {
+            return mock(io.sentinelflow.loadtest.LoadTestService.class);
+        }
+
+        @Bean
+        public io.sentinelflow.history.TrafficHistory trafficHistory() {
+            return mock(io.sentinelflow.history.TrafficHistory.class);
+        }
+
+        @Bean
+        public io.sentinelflow.history.AccessLog accessLog() {
+            return mock(io.sentinelflow.history.AccessLog.class);
+        }
+
+        @Bean
         public io.sentinelflow.adaptive.AdaptiveRateLimitEngine adaptiveRateLimitEngine() {
             return mock(io.sentinelflow.adaptive.AdaptiveRateLimitEngine.class);
         }
@@ -110,8 +135,7 @@ public class RateLimitControllerTest {
         when(ipAddressExtractor.getClientIpAddress(any())).thenReturn("127.0.0.1");
         when(ipSecurityService.isIpAllowed("127.0.0.1")).thenReturn(true);
         when(apiKeyService.isValidApiKey(null)).thenReturn(true);
-        when(ipSecurityService.createIpBasedKey("user1", "127.0.0.1")).thenReturn("ip:127.0.0.1:user1");
-        when(rateLimiterService.isAllowed("ip:127.0.0.1:user1", 5)).thenReturn(true);
+        when(rateLimiterService.isAllowed("user1", 5)).thenReturn(true);
         
         RateLimitRequest request = new RateLimitRequest("user1", 5);
         
@@ -131,8 +155,7 @@ public class RateLimitControllerTest {
         when(ipAddressExtractor.getClientIpAddress(any())).thenReturn("127.0.0.1");
         when(ipSecurityService.isIpAllowed("127.0.0.1")).thenReturn(true);
         when(apiKeyService.isValidApiKey("valid-api-key")).thenReturn(true);
-        when(ipSecurityService.createIpBasedKey("user1", "127.0.0.1")).thenReturn("ip:127.0.0.1:user1");
-        when(rateLimiterService.isAllowed("ip:127.0.0.1:user1", 5)).thenReturn(true);
+        when(rateLimiterService.isAllowed("user1", 5)).thenReturn(true);
         
         RateLimitRequest request = new RateLimitRequest("user1", 5, "valid-api-key");
         
@@ -186,8 +209,7 @@ public class RateLimitControllerTest {
         when(ipAddressExtractor.getClientIpAddress(any())).thenReturn("127.0.0.1");
         when(ipSecurityService.isIpAllowed("127.0.0.1")).thenReturn(true);
         when(apiKeyService.isValidApiKey(null)).thenReturn(true);
-        when(ipSecurityService.createIpBasedKey("user2", "127.0.0.1")).thenReturn("ip:127.0.0.1:user2");
-        when(rateLimiterService.isAllowed("ip:127.0.0.1:user2", 1)).thenReturn(false);
+        when(rateLimiterService.isAllowed("user2", 1)).thenReturn(false);
         
         RateLimitRequest request = new RateLimitRequest("user2", 1);
         
@@ -226,8 +248,7 @@ public class RateLimitControllerTest {
         when(ipAddressExtractor.getClientIpAddress(any())).thenReturn("127.0.0.1");
         when(ipSecurityService.isIpAllowed("127.0.0.1")).thenReturn(true);
         when(apiKeyService.isValidApiKey(null)).thenReturn(true);
-        when(ipSecurityService.createIpBasedKey("user7", "127.0.0.1")).thenReturn("ip:127.0.0.1:user7");
-        when(rateLimiterService.isAllowed("ip:127.0.0.1:user7", 1)).thenReturn(true);
+        when(rateLimiterService.isAllowed("user7", 1)).thenReturn(true);
         
         // Test that tokens defaults to 1 when not specified
         String requestJson = "{\"key\":\"user7\"}";

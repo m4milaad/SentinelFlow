@@ -1,92 +1,126 @@
+import { LogOut, Moon, PanelLeft, Search, Sun } from "lucide-react";
+import { useTheme } from "next-themes";
+import { useApp } from "@/contexts/AppContext";
 import { NavLink } from "@/lib/router";
-import { 
-  Home, 
-  Settings, 
-  Sliders, 
-  Zap, 
-  BarChart3, 
-  Key,
-  Calendar,
-  ChevronLeft,
-  Brain
-} from "lucide-react";
 import { cn } from "@/lib/utils";
+import { rateLimiterApi } from "@/services/rateLimiterApi";
+import { Brand } from "./Brand";
+import { navGroups } from "./navigation";
+
+const rowClass =
+  "flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-[0.9375rem] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring";
+const quietClass = "text-muted-foreground hover:bg-accent/60 hover:text-foreground";
+
+const ServerStatus = ({ collapsed }: { collapsed: boolean }) => {
+  const { isConnected, realtimeMetrics } = useApp();
+  const [dot, title, detail] = !isConnected
+    ? ["bg-denied", "Server not connected", "Trying again every 5 seconds"]
+    : realtimeMetrics?.redisConnected
+      ? ["bg-up", "Server connected", "Limits shared through Redis"]
+      : ["bg-caution", "Connected, no Redis", "Each instance counts on its own"];
+
+  return (
+    <div
+      className={cn("flex gap-3 rounded-2xl text-sm", collapsed ? "justify-center py-3" : "bg-card p-4")}
+      role="status"
+      title={collapsed ? title : undefined}
+    >
+      <span className={cn("mt-1.5 h-2 w-2 shrink-0 rounded-full", dot)} aria-hidden="true" />
+      <span className={cn(collapsed && "sr-only")}>
+        <span className="block">{title}</span>
+        <span className="mt-0.5 block text-muted-foreground">{detail}</span>
+      </span>
+    </div>
+  );
+};
 
 interface SidebarProps {
-  open: boolean;
-  onToggle: () => void;
+  onSearch: () => void;
+  onNavigate?: () => void;
+  collapsed?: boolean;
+  onToggle?: () => void;
 }
 
-const navItems = [
-  { title: "Dashboard", url: "/", icon: Home },
-  { title: "Adaptive", url: "/adaptive", icon: Brain },
-  { title: "Algorithms", url: "/algorithms", icon: Settings },
-  { title: "Configuration", url: "/configuration", icon: Sliders },
-  { title: "Scheduling", url: "/scheduling", icon: Calendar },
-  { title: "Load Testing", url: "/load-testing", icon: Zap },
-  { title: "Analytics", url: "/analytics", icon: BarChart3 },
-  { title: "API Keys", url: "/api-keys", icon: Key },
-];
+export const Sidebar = ({ onSearch, onNavigate, collapsed = false, onToggle }: SidebarProps) => {
+  const { resolvedTheme, setTheme } = useTheme();
+  const isDark = resolvedTheme === "dark";
+  const ThemeIcon = isDark ? Sun : Moon;
+  const themeLabel = isDark ? "Light mode" : "Dark mode";
+  const labelClass = collapsed ? "sr-only" : "truncate";
 
-export const Sidebar = ({ open, onToggle }: SidebarProps) => {
   return (
-    <aside
-      className={cn(
-        "relative flex flex-col border-r border-sidebar-border bg-sidebar-background transition-all duration-300",
-        open ? "w-64" : "w-20"
-      )}
-      role="navigation"
-      aria-label="Main navigation"
-    >
-      <div className="flex h-16 items-center justify-between border-b border-sidebar-border px-4">
-        {open && (
-          <span className="bg-gradient-to-r from-primary to-accent bg-clip-text text-lg font-bold text-transparent">
-            Rate Limiter
-          </span>
+    <div className="flex h-full flex-col gap-5 overflow-y-auto p-4">
+      <div className={cn("flex items-center py-1", collapsed ? "flex-col gap-4" : "justify-between pl-2")}>
+        <Brand iconOnly={collapsed} />
+        {onToggle && (
+          <button
+            type="button"
+            onClick={onToggle}
+            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            className={cn("rounded-lg p-2 outline-none focus-visible:ring-2 focus-visible:ring-ring", quietClass)}
+          >
+            <PanelLeft className="h-[1.125rem] w-[1.125rem]" aria-hidden="true" />
+          </button>
         )}
-        <button
-          onClick={onToggle}
-          className="rounded-lg p-2 text-sidebar-foreground transition-colors hover:bg-sidebar-accent focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2"
-          aria-label={open ? "Collapse sidebar" : "Expand sidebar"}
-          aria-expanded={open}
-        >
-          <ChevronLeft
-            className={cn(
-              "h-5 w-5 transition-transform duration-300",
-              !open && "rotate-180"
-            )}
-            aria-hidden="true"
-          />
-        </button>
       </div>
 
-      <nav className="flex-1 space-y-1 p-3">
-        {navItems.map((item) => (
-          <NavLink
-            key={item.url}
-            to={item.url}
-            end={item.url === "/"}
-            className={({ isActive }) =>
-              cn(
-                "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2",
-                isActive
-                  ? "bg-sidebar-accent text-sidebar-accent-foreground"
-                  : "text-sidebar-foreground hover:bg-sidebar-accent/50"
-              )
-            }
-            title={!open ? item.title : undefined}
-          >
-            {({ isActive }) => (
-              <>
-                <item.icon className="h-5 w-5 flex-shrink-0" aria-hidden="true" />
-                {open && <span>{item.title}</span>}
-                {!open && <span className="sr-only">{item.title}</span>}
-                {isActive && <span className="sr-only">(current page)</span>}
-              </>
-            )}
-          </NavLink>
+      <button
+        type="button"
+        onClick={onSearch}
+        title={collapsed ? "Search" : undefined}
+        className={cn(rowClass, "bg-card text-muted-foreground hover:text-foreground")}
+      >
+        <Search className="h-[1.125rem] w-[1.125rem] shrink-0" aria-hidden="true" />
+        <span className={cn(labelClass, "flex-1 text-left")}>Search</span>
+        {!collapsed && <kbd className="rounded-md bg-muted px-1.5 py-0.5 font-sans text-xs">Ctrl K</kbd>}
+      </button>
+
+      <nav className="flex-1 space-y-5" aria-label="Main">
+        {navGroups.map((group) => (
+          <div key={group.title}>
+            <h2 className={cn("mb-1.5 px-3 text-sm text-muted-foreground", collapsed && "sr-only")}>{group.title}</h2>
+            <ul className="space-y-0.5">
+              {group.items.map((item) => (
+                <li key={item.url}>
+                  <NavLink
+                    to={item.url}
+                    end={item.url === "/"}
+                    onClick={onNavigate}
+                    title={collapsed ? item.title : undefined}
+                    className={({ isActive }) => cn(rowClass, isActive ? "bg-accent text-foreground" : quietClass)}
+                  >
+                    <item.icon className="h-[1.125rem] w-[1.125rem] shrink-0" aria-hidden="true" />
+                    <span className={labelClass}>{item.title}</span>
+                  </NavLink>
+                </li>
+              ))}
+            </ul>
+          </div>
         ))}
       </nav>
-    </aside>
+
+      <ServerStatus collapsed={collapsed} />
+
+      <div>
+        <button
+          type="button"
+          onClick={() => setTheme(isDark ? "light" : "dark")}
+          title={collapsed ? themeLabel : undefined}
+          className={cn(rowClass, quietClass)}
+        >
+          <ThemeIcon className="h-[1.125rem] w-[1.125rem] shrink-0" aria-hidden="true" />
+          <span className={labelClass}>{themeLabel}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => rateLimiterApi.logout()}
+          title={collapsed ? "Log out" : undefined}
+          className={cn(rowClass, quietClass)}
+        >
+          <LogOut className="h-[1.125rem] w-[1.125rem] shrink-0" aria-hidden="true" />
+          <span className={labelClass}>Log out</span>
+        </button>
+      </div>
+    </div>
   );
 };

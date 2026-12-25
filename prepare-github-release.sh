@@ -69,13 +69,13 @@ echo ""
 # Check Java version
 if ! command -v java &> /dev/null; then
     echo -e "${RED}❌ Java is not installed${NC}"
-    echo "Please install Java 21+ and try again"
+    echo "Please install Java 25+ and try again"
     exit 1
 fi
 
 JAVA_VERSION=$(java -version 2>&1 | head -n 1 | cut -d'"' -f2 | cut -d'.' -f1)
-if [ "$JAVA_VERSION" -lt 21 ]; then
-    echo -e "${RED}❌ Java 21+ required, found Java ${JAVA_VERSION}${NC}"
+if [ "$JAVA_VERSION" -lt 25 ]; then
+    echo -e "${RED}❌ Java 25+ required, found Java ${JAVA_VERSION}${NC}"
     echo "Please upgrade Java and try again"
     exit 1
 fi
@@ -203,7 +203,7 @@ cat > INSTALLATION.md << 'EOF'
 ### Option 1: JAR File (Recommended)
 
 **Requirements:**
-- Java 21 or higher
+- Java 25 or higher
 - Redis server (local or remote)
 
 **Steps:**
@@ -230,7 +230,7 @@ chmod +x quick-start.sh
 ### Option 3: Build from Source
 
 **Requirements:**
-- Java 21 or higher
+- Java 25 or higher
 - Maven 3.8+
 - Git
 
@@ -303,12 +303,12 @@ docker run -d -p 6379:6379 redis:8-alpine
 ```
 
 **Issue**: Java version error
-**Solution**: Install Java 21+
+**Solution**: Install Java 25+
 ```bash
 # Check version
 java -version
 
-# Should show Java 21 or higher
+# Should show Java 25 or higher
 ```
 
 **Issue**: Port 8080 already in use
@@ -389,7 +389,7 @@ docker run -p 8080:8080 ghcr.io/m4milaad/sentinelflow:1.4.0
 - `INSTALLATION.md` - Complete installation guide
 
 ## Requirements
-- **Java 21+** (OpenJDK or Oracle JDK)
+- **Java 25+** (OpenJDK or Oracle JDK)
 - **Redis server** (local or remote)
 - **2GB RAM minimum** for production usage
 

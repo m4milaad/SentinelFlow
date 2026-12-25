@@ -1,13 +1,16 @@
 <div align="center">
 
-<img src="sentinelflow-logo.png" alt="SentinelFlow Logo" width="400" height="200">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/logo-dark.svg">
+  <img src="docs/images/logo-light.svg" alt="SentinelFlow" width="480">
+</picture>
 
 # 🚀 SentinelFlow
 
 **High-performance, Redis-backed rate limiter service with multiple algorithms and REST API**
 
-[![Java](https://img.shields.io/badge/Java-21-orange.svg)](https://openjdk.java.net/projects/jdk/21/)
-[![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.5.11-brightgreen.svg)](https://spring.io/projects/spring-boot)
+[![Java](https://img.shields.io/badge/Java-25-orange.svg)](https://openjdk.java.net/projects/jdk/25/)
+[![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.2.1-brightgreen.svg)](https://spring.io/projects/spring-boot)
 [![Redis](https://img.shields.io/badge/Redis-8.x-red.svg)](https://redis.io/)
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE.md)
 [![Build Status](https://github.com/m4milaad/sentinelflow/workflows/CI%2FCD%20Pipeline/badge.svg)](https://github.com/m4milaad/sentinelflow/actions)
@@ -26,7 +29,7 @@ A production-ready sentinelflow supporting **five algorithms** (Token Bucket, Sl
 
 - 🏃‍♂️ **High Performance**: 50,000+ requests/second with <2ms P95 latency
 - 🎯 **Five Algorithms**: Token Bucket, Sliding Window, Fixed Window, Leaky Bucket, and Composite for multi-algorithm traffic shaping
-- 🤖 **Adaptive Rate Limiting**: ML-driven automatic limit optimization based on traffic patterns and system health (NEW!)
+- 🤖 **Adaptive Rate Limiting**: Rule-based automatic limit adjustment based on traffic patterns and system health (NEW!)
 - 🌍 **Geographic Rate Limiting**: Location-aware rate limits with CDN header support and compliance zone management
 - 🌐 **Distributed**: Redis-backed for multi-instance deployments
 - ⚡ **Production Ready**: Comprehensive monitoring, health checks, and observability
@@ -55,8 +58,6 @@ A production-ready sentinelflow supporting **five algorithms** (Token Bucket, Sl
 - **[OpenAPI Specification](http://localhost:8080/v3/api-docs)** - Machine-readable API spec (when running)
 - **[Complete API Reference](docs/API.md)** - Comprehensive API documentation with examples
 
-> **Note**: The API provides 18 endpoints covering rate limiting, configuration management, administrative operations, performance monitoring, benchmarking, and system metrics.
-
 ### 🎨 Interactive Web Dashboard
 
 A modern, real-time React-based dashboard for monitoring and managing your sentinelflow.
@@ -72,12 +73,12 @@ A modern, real-time React-based dashboard for monitoring and managing your senti
 **Features:**
 - **📊 Real-time Monitoring** - Live metrics with 5-second updates from backend
 - **🎯 Algorithm Comparison** - Interactive simulation of Token Bucket, Sliding Window, Fixed Window, and Leaky Bucket
-- **📈 Load Testing** - Production-grade benchmarking via backend API
-- **⚙️ Configuration Management** - CRUD operations for global, per-key, and pattern-based limits
-- **🔑 API Key Management** - Active keys tracking with statistics and admin controls
-- **📉 Analytics** - Historical performance trends (demo/preview feature)
+- **📈 Load Testing** - Real requests with traffic patterns, latency percentiles and saved setups
+- **⚙️ Configuration Management** - Global, per-key, and pattern-based limits, templates, CSV and JSON import
+- **🔑 Keys** - Create, regenerate, disable and delete API keys, usage charts and access log
+- **📉 Analytics** - 70 days of traffic history, custom periods, exports and scheduled reports
 
-**Tech Stack:** React 18 + TypeScript + Vite + Tailwind CSS + shadcn/ui + Recharts
+**Tech Stack:** React 19 + TypeScript + Vite + Tailwind CSS + shadcn/ui + Recharts
 
 **Quick Start:**
 ```bash
@@ -104,10 +105,10 @@ See **[Dashboard README](examples/web-dashboard/README.md)** for complete setup 
 - **[Rate Limiting Algorithms](docs/adr/001-token-bucket-algorithm.md)** - Algorithm comparison and selection
 - **[Fixed Window Algorithm](docs/adr/003-fixed-window-algorithm.md)** - Fixed Window implementation details
 - **[Redis Integration](docs/adr/002-redis-distributed-state.md)** - Distributed state design
-- **[Adaptive Rate Limiting](docs/adr/006-adaptive-rate-limiting.md)** - ML-driven automatic optimization (NEW!)
+- **[Adaptive Rate Limiting](docs/adr/006-adaptive-rate-limiting.md)** - Rule-based automatic adjustment (NEW!)
 
 ### Advanced Features
-- **[Adaptive Rate Limiting Guide](docs/ADAPTIVE_RATE_LIMITING.md)** - Automatic limit optimization with machine learning (NEW!)
+- **[Adaptive Rate Limiting Guide](docs/ADAPTIVE_RATE_LIMITING.md)** - Automatic limit adjustment (NEW!)
 - **[Geographic Rate Limiting](docs/GEOGRAPHIC_RATE_LIMITING.md)** - Location-aware rate limits
 
 ### Deployment & Operations
@@ -127,21 +128,18 @@ The web dashboard provides a comprehensive interface for monitoring and managing
 ![Dashboard Live Metrics](examples/web-dashboard/public/screenshots/dashboard-preview.png)
 
 Real-time visualization of rate limiting activity:
-- **System Metrics**: Current requests/second, token usage, active keys
-- **Algorithm Distribution**: Visual breakdown of Token Bucket, Sliding Window, Fixed Window, Leaky Bucket, Composite usage
-- **Recent Activity Feed**: Current per-key snapshot on page load plus live allow/deny updates
-- **Trend Charts**: Request rate and token consumption over time
+- **Traffic**: Requests per second and share of rejected requests over the last 5 minutes
+- **Active keys**: How many are within or over their limit, by status, algorithm and limit
+- **Busiest keys and latest traffic**: Allowed and rejected requests per key
 
 ### 🧪 Load Testing Interface
 ![Load Testing Execution](examples/web-dashboard/public/screenshots/load-testing-preview.png)
 
-Execute and analyze load tests against the backend:
-- **Test Configuration**: Concurrent requests, duration, key patterns
-- **Real-time Progress**: Requests per second, allow/deny rates, and throughput summaries
-- **Results Dashboard**: Comprehensive statistics from backend `/api/benchmark/run` endpoint
-- **Historical Comparison**: Compare test runs to detect performance regressions
-
-> **Note**: The current benchmark API does not expose response-time percentile data, so the dashboard reports throughput and rate-limit outcomes but marks latency metrics as unavailable.
+The server sends itself real requests over HTTP:
+- **Settings**: Rate, duration, clients, tokens, timeout, headers and algorithm
+- **Patterns**: Steady, ramp, steps, spike and burst
+- **Results**: Allowed, rejected and failed requests, response times (50, 95 and 99%), updated every second
+- **Setups and history**: Save setups, export the last 30 tests as CSV, stop a test at any time
 
 ### ⚙️ Configuration Management
 ![Configuration CRUD](examples/web-dashboard/public/screenshots/configuration-preview.png)
@@ -150,33 +148,31 @@ Manage rate limiter configurations dynamically:
 - **Key-based Configs**: Per-key limits with exact matching
 - **Pattern-based Configs**: Wildcard patterns (e.g., `user:*`, `api:*`)
 - **Algorithm Selection**: Switch between Token Bucket, Sliding Window, Fixed Window, Leaky Bucket, Composite
-- **Live Updates**: Changes reflected immediately via `/api/ratelimit/config` endpoints
+- **Templates**: Limits for e-commerce, API gateways, SaaS platforms and mobile apps
+- **Import and export**: CSV and JSON, with a preview before anything changes
+- **Live Updates**: Changes apply to the next request
 
-### 🔑 API Keys Management
-![API Keys Table](examples/web-dashboard/public/screenshots/api-keys-preview.png)
+### 🔑 Keys
+![Keys](examples/web-dashboard/public/screenshots/api-keys-preview.png)
 
-Centralized view of active rate limit keys:
-- **Key Discovery**: Automatically fetches active keys from `/admin/keys` endpoint
-- **Status Monitoring**: See token counts, capacity, refill rates
-- **Reset Operations**: Clear individual keys or bulk reset via admin API
-- **Algorithm Assignment**: View which algorithm each key uses
+- **API keys**: Create, regenerate, disable and delete, one by one or several at once. Requests per API key as a chart
+- **Active keys**: Every limited key with its limit, allowed and rejected requests
+- **Access log**: The latest checks with outcome, key, API key and address, exportable as CSV
 
-### 📈 Analytics & Trends (Demo Preview)
+### 📈 Analytics & Trends
 ![Analytics Trends](examples/web-dashboard/public/screenshots/analytics-preview.png)
 
-Historical analytics and insights *(displays simulated data for preview purposes)*:
-- **Time-series Visualization**: Request volume, block rate, latency trends
-- **Top Keys Analysis**: Most active endpoints and users
-- **Geographic Distribution**: Request origins by region
-- **Compliance Reporting**: Rate limit violations and threshold breaches
-
-> **Note**: This page displays simulated analytics data for preview purposes. Historical analytics features require a time-series database backend (InfluxDB, Prometheus, or TimescaleDB) with data aggregation endpoints. See the [Analytics Roadmap](examples/web-dashboard/README.md#-analytics-roadmap-future-implementation) for implementation details.
+Real traffic of the last 70 days, stored in Redis:
+- **Requests over time**: Hour, day, week, month or a custom period
+- **Algorithms, busiest keys and keys that need attention**
+- **Exports**: CSV and JSON
+- **Scheduled reports**: Every day, week or month, made by the server and downloaded here
 
 ### 🧮 Algorithm Comparison
 ![Algorithms Education](examples/web-dashboard/public/screenshots/algorithms-preview.png)
 
 Educational page for understanding rate limiting algorithms:
-- **Interactive Visualizations**: See how Token Bucket, Sliding Window, Fixed Window, Leaky Bucket, Composite work
+- **Interactive Visualizations**: See how Token Bucket, Sliding Window, Fixed Window, and Leaky Bucket work
 - **Real-time Simulation**: Adjust parameters and observe behavior changes
 - **Use Case Guidance**: When to use each algorithm (burst tolerance, strict enforcement, memory efficiency, traffic shaping, multi-algorithm composition)
 - **Performance Comparison**: Memory usage, accuracy, implementation complexity
@@ -200,10 +196,15 @@ sha256sum -c sentinelflow-1.4.0.jar.sha256
 
 ```bash
 # Run the image directly
-docker run -p 8080:8080 ghcr.io/m4milaad/sentinelflow:1.4.0
+docker run -p 8080:8080 \
+  -e API_KEYS=your-api-key \
+  -e ADMIN_PASSWORD=your-admin-password \
+  -e SPRING_DATA_REDIS_HOST=your-redis-server \
+  -e RATELIMITER_SECURITY_IP_WHITELIST= \
+  ghcr.io/m4milaad/sentinelflow:1.4.0
 
-# Or use the compose file from the repository
-curl -O https://raw.githubusercontent.com/m4milaad/sentinelflow/v1.4.0/docker-compose.yml
+# Or build and start it together with Redis from a clone of the repository
+cp .env.example .env   # then fill in the values
 docker compose up -d
 ```
 
@@ -222,14 +223,18 @@ java -jar target/sentinelflow-1.4.0.jar
 
 ### Prerequisites
 
-- **Java 21+** (OpenJDK or Oracle JDK)
+- **Java 25+** (OpenJDK or Oracle JDK)
 - **Redis server** (local or remote)
 - **2GB RAM minimum** for production usage
 
 ### 1. Start the Application
 
 ```bash
-# Simple startup (embedded configuration)
+export API_KEYS=your-api-key               # comma-separated; clients send one of them as "apiKey"
+export ADMIN_PASSWORD=your-admin-password  # login for the dashboard and the management API
+export ADMIN_JWT_SIGNING_KEY=$(openssl rand -hex 32)
+
+# Simple startup (Redis on localhost:6379; without Redis each instance counts in its own memory)
 java -jar sentinelflow-1.4.0.jar
 
 # With external Redis
@@ -267,7 +272,7 @@ npm install && npm run dev
 # Dashboard available at http://localhost:5173
 ```
 
-The dashboard provides:
+Sign in with `admin` and your `ADMIN_PASSWORD`. The dashboard provides:
 - 📊 Real-time monitoring and metrics
 - 🔧 Interactive algorithm testing
 - ⚙️ Visual configuration management
@@ -279,18 +284,19 @@ The dashboard provides:
 # Check rate limit for a key
 curl -X POST http://localhost:8080/api/ratelimit/check \
   -H "Content-Type: application/json" \
-  -d '{"key": "user:123", "tokens": 1}'
+  -d '{"key": "user:123", "apiKey": "your-api-key", "tokens": 1}'
 ```
 
 **Response:**
 ```json
 {
-  "allowed": true,
-  "remainingTokens": 9,
-  "resetTimeSeconds": 1694532000,
-  "retryAfterSeconds": null
+  "key": "user:123",
+  "tokensRequested": 1,
+  "allowed": true
 }
 ```
+
+The status is `200` if the request is allowed and `429` if the limit is used up.
 
 ### 🌐 Access Points
 
@@ -312,85 +318,45 @@ The application will be available at:
 curl -X POST http://localhost:8080/api/ratelimit/check \
   -H "Content-Type: application/json" \
   -d '{
-    "key": "api:user123", 
+    "key": "api:user123",
+    "apiKey": "your-api-key", 
     "tokens": 1
-  }'
-```
-
-### Batch Operations
-
-```bash
-# Check multiple keys at once
-curl -X POST http://localhost:8080/api/ratelimit/batch \
-  -H "Content-Type: application/json" \
-  -d '{
-    "requests": [
-      {"key": "user:123", "tokens": 1},
-      {"key": "user:456", "tokens": 2}
-    ]
   }'
 ```
 
 ### Configuration Management
 
-```bash
-# Set custom rate limit for a key
-curl -X POST http://localhost:8080/admin/config \
-  -H "Content-Type: application/json" \
-  -d '{
-    "key": "premium:user123",
-    "capacity": 1000,
-    "refillRate": 100,
-    "refillPeriodSeconds": 60
-  }'
-
-# Get current configuration
-curl http://localhost:8080/admin/config/premium:user123
-```
-
-### E-commerce Flash Sale Protection
+Everything except `/api/ratelimit/check` needs an admin token, which is valid for one hour:
 
 ```bash
-# High-capacity bucket for flash sale endpoint
-curl -X POST http://localhost:8080/admin/config \
+TOKEN=$(curl -s -X POST http://localhost:8080/admin/auth/token \
   -H "Content-Type: application/json" \
-  -d '{
-    "key": "flash-sale:product123",
-    "capacity": 10000,
-    "refillRate": 500,
-    "refillPeriodSeconds": 1
-  }'
+  -d '{"username":"admin","password":"your-admin-password"}' | jq -r .token)
 ```
-
-### API Tier-based Limiting
 
 ```bash
-# Free tier: 100 requests/hour
-curl -X POST http://localhost:8080/admin/config \
+# Set a limit for one key: 1000 tokens, refilled with 100 tokens per second
+curl -H "Authorization: Bearer $TOKEN" -X POST http://localhost:8080/api/ratelimit/config/keys/premium:user123 \
   -H "Content-Type: application/json" \
-  -d '{
-    "key": "api:free:*",
-    "capacity": 100,
-    "refillRate": 100,
-    "refillPeriodSeconds": 3600
-  }'
+  -d '{"capacity": 1000, "refillRate": 100}'
 
-# Premium tier: 10,000 requests/hour
-curl -X POST http://localhost:8080/admin/config \
+# Set a limit for every key that matches a pattern. The longest matching pattern wins.
+curl -H "Authorization: Bearer $TOKEN" -X POST 'http://localhost:8080/api/ratelimit/config/patterns/api:free:*' \
   -H "Content-Type: application/json" \
-  -d '{
-    "key": "api:premium:*",
-    "capacity": 10000,
-    "refillRate": 10000,
-    "refillPeriodSeconds": 3600
-  }'
+  -d '{"capacity": 100, "refillRate": 1}'
+
+# Show the configuration
+curl -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/ratelimit/config
 ```
+
+> Limits and schedules changed through the API or the dashboard are saved in Redis. They survive a restart, reach
+> every instance within 5 seconds and win over `application.properties`, see [CONFIGURATION.md](CONFIGURATION.md).
 
 ### Traffic Shaping with Leaky Bucket
 
 ```bash
 # Configure leaky bucket for downstream service protection
-curl -X POST http://localhost:8080/api/ratelimit/config/patterns/gateway:* \
+curl -H "Authorization: Bearer $TOKEN" -X POST http://localhost:8080/api/ratelimit/config/patterns/gateway:* \
   -H "Content-Type: application/json" \
   -d '{
     "capacity": 50,
@@ -398,16 +364,17 @@ curl -X POST http://localhost:8080/api/ratelimit/config/patterns/gateway:* \
     "algorithm": "LEAKY_BUCKET"
   }'
 
-# Process exactly 10 requests per second, queue up to 50 requests
+# At most 50 requests at once, then 10 per second
 curl -X POST http://localhost:8080/api/ratelimit/check \
   -H "Content-Type: application/json" \
   -d '{
     "key": "gateway:payment_service",
+    "apiKey": "your-api-key",
     "tokens": 1
   }'
 
 # Database connection pool protection
-curl -X POST http://localhost:8080/api/ratelimit/config/keys/db:connection_pool \
+curl -H "Authorization: Bearer $TOKEN" -X POST http://localhost:8080/api/ratelimit/config/keys/db:connection_pool \
   -H "Content-Type: application/json" \
   -d '{
     "capacity": 20,
@@ -424,6 +391,7 @@ curl -X POST http://localhost:8080/api/ratelimit/check \
   -H "Content-Type: application/json" \
   -d '{
     "key": "enterprise:customer:123",
+    "apiKey": "your-api-key",
     "tokens": 1,
     "algorithm": "COMPOSITE",
     "compositeConfig": {
@@ -456,6 +424,7 @@ curl -X POST http://localhost:8080/api/ratelimit/check \
   -H "Content-Type: application/json" \
   -d '{
     "key": "user:john_doe",
+    "apiKey": "your-api-key",
     "tokens": 5,
     "algorithm": "COMPOSITE",
     "compositeConfig": {
@@ -494,6 +463,7 @@ curl -X POST http://localhost:8080/api/ratelimit/check \
   -H "Content-Type: application/json" \
   -d '{
     "key": "api:user:123",
+    "apiKey": "your-api-key",
     "tokens": 1
   }'
 
@@ -513,12 +483,13 @@ curl -X POST http://localhost:8080/api/ratelimit/check \
   -H "CloudFront-Viewer-Country: US" \
   -H "Content-Type: application/json" \
   -d '{
-    "key": "api:user:456", 
+    "key": "api:user:456",
+    "apiKey": "your-api-key", 
     "tokens": 1
   }'
 
 # Add geographic rules via REST API
-curl -X POST http://localhost:8080/api/ratelimit/geographic/rules \
+curl -H "Authorization: Bearer $TOKEN" -X POST http://localhost:8080/api/ratelimit/geographic/rules \
   -H "Content-Type: application/json" \
   -d '{
     "name": "eu-gdpr-compliance",
@@ -529,9 +500,9 @@ curl -X POST http://localhost:8080/api/ratelimit/geographic/rules \
   }'
 
 # Manage geographic rules
-curl http://localhost:8080/api/ratelimit/geographic/rules
-curl http://localhost:8080/api/ratelimit/geographic/detect
-curl http://localhost:8080/api/ratelimit/geographic/stats
+curl -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/ratelimit/geographic/rules
+curl -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/ratelimit/geographic/detect
+curl -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/ratelimit/geographic/stats
 ```
 
 **Geographic Features:**
@@ -613,7 +584,7 @@ The rate limiter supports five different algorithms optimized for different use 
 
 #### 🚰 Leaky Bucket
 - **Best for**: Traffic shaping and consistent output rates
-- **Characteristics**: Queue-based processing at constant rate, no bursts allowed
+- **Characteristics**: A level that rises with each request and drains at a constant rate; the answer is immediate, requests are not delayed
 - **Use cases**: Downstream service protection, SLA compliance, network-like behavior
 
 #### 🔄 Composite (**NEW**)
@@ -657,7 +628,7 @@ spring.data.redis.lettuce.pool.min-idle=5
 
 # Server Configuration
 server.port=8080
-management.endpoints.web.exposure.include=health,metrics,info
+management.endpoints.web.exposure.include=health,info,prometheus
 ```
 
 ### Environment Variables
@@ -667,8 +638,12 @@ management.endpoints.web.exposure.include=health,metrics,info
 export SPRING_DATA_REDIS_HOST=redis.production.com
 export SPRING_DATA_REDIS_PASSWORD=your-redis-password
 export RATELIMITER_CAPACITY=100
-export RATELIMITER_REFILL_RATE=50
+export RATELIMITER_REFILLRATE=50
 export SERVER_PORT=8080
+export SPRING_PROFILES_ACTIVE=production   # refuses to start without the next three
+export API_KEYS=key-for-service-a,key-for-service-b
+export ADMIN_PASSWORD=your-admin-password
+export ADMIN_JWT_SIGNING_KEY=the-same-random-value-on-every-instance
 ```
 
 ### CORS Configuration
@@ -693,12 +668,12 @@ Update configuration at runtime via REST API:
 
 ```bash
 # Update default limits
-curl -X POST http://localhost:8080/api/ratelimit/config/default \
+curl -H "Authorization: Bearer $TOKEN" -X POST http://localhost:8080/api/ratelimit/config/default \
   -H "Content-Type: application/json" \
   -d '{"capacity":20,"refillRate":5}'
 
 # Set limits for specific keys
-curl -X POST http://localhost:8080/api/ratelimit/config/keys/vip_user \
+curl -H "Authorization: Bearer $TOKEN" -X POST http://localhost:8080/api/ratelimit/config/keys/vip_user \
   -H "Content-Type: application/json" \
   -d '{"capacity":200,"refillRate":50}'
 ```
@@ -708,6 +683,8 @@ curl -X POST http://localhost:8080/api/ratelimit/config/keys/vip_user \
 ## 🛡️ API Endpoints
 
 The application provides a comprehensive REST API with the following endpoints:
+
+`/api/ratelimit/check` needs an API key in the body. Everything else needs an admin token, except health, `/actuator/prometheus` and the API documentation. Reading needs the role `VIEWER`, changing needs `OPERATOR`.
 
 ### Rate Limiting Operations
 - `POST /api/ratelimit/check` - Check if request is allowed for a key
@@ -721,10 +698,35 @@ The application provides a comprehensive REST API with the following endpoints:
 - `GET /api/ratelimit/config/stats` - Get configuration statistics
 
 ### Administrative Operations
+- `POST /admin/auth/token` - Log in and get an admin token
 - `GET /admin/keys` - List all active rate limiting keys with statistics
 - `GET /admin/limits/{key}` - Get current limits for a specific key
 - `PUT /admin/limits/{key}` - Update limits for a specific key
 - `DELETE /admin/limits/{key}` - Remove limits for a specific key
+
+### API Keys and Access Log
+- `GET /admin/api-keys` - List the API keys with their usage
+- `POST /admin/api-keys` - Create an API key
+- `PATCH /admin/api-keys/{id}` - Turn an API key on or off
+- `DELETE /admin/api-keys/{id}` - Delete an API key
+- `POST /admin/api-keys/{id}/regenerate` - Give an API key a new secret
+- `GET /admin/api-keys/{id}/usage` - Requests made with an API key in the last 7 days
+- `GET /admin/access-log` - The latest rate limit checks
+
+### Analytics
+- `GET /api/analytics/report?from=&to=` - Traffic in a period
+- `GET`, `POST /api/analytics/schedules` - List or add report schedules
+- `DELETE /api/analytics/schedules/{id}` - Delete a report schedule
+- `POST /api/analytics/schedules/{id}/run` - Make a scheduled report now
+- `GET /api/analytics/reports` - The last 100 scheduled reports
+- `DELETE /api/analytics/reports/{id}` - Delete a report
+
+### Load Tests
+- `POST /api/load-tests` - Start a load test
+- `GET /api/load-tests/current` - The running or latest load test
+- `POST /api/load-tests/{id}/stop` - Stop a load test
+- `GET /api/load-tests/results` - The last 30 load tests
+- `GET`, `POST`, `DELETE /api/load-tests/setups` - Saved test setups
 
 ### Performance Monitoring
 - `POST /api/performance/baseline` - Store performance baseline
@@ -741,7 +743,6 @@ The application provides a comprehensive REST API with the following endpoints:
 ### Metrics and Monitoring
 - `GET /metrics` - Get system metrics
 - `GET /actuator/health` - Application health status
-- `GET /actuator/metrics` - Detailed application metrics
 - `GET /actuator/prometheus` - Prometheus-compatible metrics
 
 ### API Documentation
@@ -754,38 +755,26 @@ The application provides a comprehensive REST API with the following endpoints:
 
 ### Built-in Metrics
 
-The application exposes comprehensive metrics via `/metrics` endpoint:
+`GET /actuator/prometheus` returns metrics for Prometheus. It is public, so do not expose it to the internet.
 
 ```bash
-# Key performance indicators
-curl http://localhost:8080/metrics | grep rate_limit
-
-# Example metrics:
-rate_limit_requests_total{key="user:123",result="allowed"} 1250
-rate_limit_requests_total{key="user:123",result="denied"} 15
-rate_limit_response_time_seconds{quantile="0.95"} 0.002
-rate_limit_active_buckets_total 5420
+curl -s http://localhost:8080/actuator/prometheus | grep sentinel_
 ```
+
+`GET /metrics` returns the allowed and denied counts per key as JSON and needs an admin token.
 
 ### Health Checks
 
 ```bash
-# Detailed health information
-curl http://localhost:8080/actuator/health/rateLimiter
-
-# Response includes:
-# - Redis connectivity status
-# - Active bucket count
-# - Performance metrics
-# - System resource usage
+curl http://localhost:8080/actuator/health
 ```
 
 ### Key Metrics
 
-- `rate.limiter.requests.total` - Total rate limit checks
-- `rate.limiter.requests.allowed` - Allowed requests
-- `rate.limiter.requests.denied` - Denied requests
-- `redis.connection.pool.active` - Active Redis connections
+- `sentinel_requests_allowed_total` - Allowed requests
+- `sentinel_requests_denied_total` - Denied requests
+- `sentinel_active_keys` - Keys with a counter on this instance
+- `sentinel_redis_connected` - 1 if Redis is reachable, 0 if this instance counts in its own memory
 
 ---
 
@@ -803,7 +792,33 @@ curl -X POST http://localhost:8080/api/ratelimit/check \
   }'
 ```
 
+Create API keys on the Keys page of the dashboard, or set them with `API_KEYS` (comma-separated). Created keys are stored in Redis as SHA-256 fingerprints and can be disabled, regenerated and deleted without a restart. Without any key, every check is refused.
+
+The latest 10,000 checks are logged with the caller address. `ACCESS_LOG_MAX_ENTRIES=0` turns that off.
+
+### Admin Login
+
+The first admin comes from `ADMIN_USERNAME` (default `admin`) and `ADMIN_PASSWORD`. Without a password, a random one is generated and written to the log once. Add more users with a role (`VIEWER`, `OPERATOR`, `SUPER_ADMIN`) and a BCrypt hash:
+
+```properties
+sentinel.security.admin.users[0].username=ops
+sentinel.security.admin.users[0].password-hash=$2a$10$...
+sentinel.security.admin.users[0].roles=OPERATOR
+```
+
+Tokens are signed with `ADMIN_JWT_SIGNING_KEY` (at least 32 bytes). Use the same value on every instance.
+
+### Behind a Proxy
+
+`X-Forwarded-For` is ignored by default because any client can send it. If the service is only reachable through your own proxy, set `server.forward-headers-strategy=native`.
+
+### Abuse Blocking
+
+`sentinel.abuse-mitigation.enabled=true` blocks a key for some minutes when its request rate jumps far above what is normal for it. It is off by default because legitimate spikes can match too.
+
 ### IP Address Filtering
+
+By default only `127.0.0.1` and `::1` may call the service, except in the `docker` and `production` profiles.
 
 Configure IP whitelist/blacklist in `application.properties`:
 
@@ -827,63 +842,33 @@ services:
     ports:
       - "8080:8080"
     environment:
+      - SPRING_PROFILES_ACTIVE=production
       - SPRING_DATA_REDIS_HOST=redis
-      - RATELIMITER_DEFAULT_CAPACITY=100
+      - RATELIMITER_CAPACITY=100
+      - API_KEYS=${API_KEYS}
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD}
+      - ADMIN_JWT_SIGNING_KEY=${ADMIN_JWT_SIGNING_KEY}
     depends_on:
       - redis
       
   redis:
     image: redis:8-alpine
-    ports:
-      - "6379:6379"
 ```
 
 ### Kubernetes Deployment
 
-```yaml
-# k8s-deployment.yaml
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: rate-limiter
-spec:
-  replicas: 3
-  selector:
-    matchLabels:
-      app: rate-limiter
-  template:
-    metadata:
-      labels:
-        app: rate-limiter
-    spec:
-      containers:
-      - name: rate-limiter
-        image: ghcr.io/m4milaad/sentinelflow:1.4.0
-        ports:
-        - containerPort: 8080
-        env:
-        - name: SPRING_DATA_REDIS_HOST
-          value: "redis-service"
-        resources:
-          requests:
-            memory: "512Mi"
-            cpu: "250m"
-          limits:
-            memory: "1Gi"
-            cpu: "500m"
-        livenessProbe:
-          httpGet:
-            path: /actuator/health
-            port: 8080
-          initialDelaySeconds: 30
-          periodSeconds: 10
+The manifests are in [k8s/](k8s/README.md):
+
+```bash
+cp k8s/environments/prod/secrets.env.example k8s/environments/prod/secrets.env   # then fill in the values
+kubectl apply -k k8s/environments/prod
 ```
 
 ### Performance Recommendations
 
 - **Memory**: Allocate 512MB-1GB depending on bucket count
 - **CPU**: 1-2 cores recommended for high-throughput scenarios
-- **Redis**: Use dedicated Redis instance with persistence enabled
+- **Redis**: Use a dedicated Redis with persistence and the policy `volatile-lru`; `allkeys-lru` could delete API keys, limits and history
 - **Load Balancing**: Multiple instances share state via Redis
 - **Monitoring**: Set up alerts for P95 latency >5ms and error rate >1%
 
@@ -928,14 +913,9 @@ spec:
 ### Load Testing
 
 ```bash
-# Using included load test scripts
-./scripts/load-test.sh
-
-# Expected results:
-# - 50,000+ RPS sustained
-# - <2ms P95 response time
-# - 0% error rate under normal load
-# - Graceful degradation under overload
+# Needs a running service that accepts the API key "api-key-1", see LOAD-TESTING.md
+export LOAD_TEST_ADMIN_TOKEN=$TOKEN
+./mvnw gatling:test -Dgatling.simulationClass=io.sentinelflow.loadtest.BasicLoadTest
 ```
 
 ### Integration Testing
@@ -971,11 +951,11 @@ The project includes comprehensive integration tests using Testcontainers:
 git clone https://github.com/m4milaad/sentinelflow.git
 cd sentinelflow
 
-# Install Java 21 (required)
-sudo apt update && sudo apt install -y openjdk-21-jdk
+# Install Java 25 (required)
+sudo apt update && sudo apt install -y openjdk-25-jdk
 
 # Verify Java version
-java -version  # Should show OpenJDK 21.x.x
+java -version  # Should show OpenJDK 25.x.x
 
 # Run tests to verify setup
 ./mvnw clean test
@@ -1006,10 +986,9 @@ We welcome contributions! Please see our [Contributing Guide](CONTRIBUTING.md) f
 ## 📚 Resources
 
 - **[API Documentation](docs/API.md)** - Complete REST API reference
-- **[Configuration Guide](docs/CONFIGURATION.md)** - Detailed configuration options
-- **[Performance Tuning](docs/PERFORMANCE.md)** - Optimization guidelines
-- **[Troubleshooting](docs/TROUBLESHOOTING.md)** - Common issues and solutions
-- **[Blog Post](BLOG_POST.md)** - Detailed technical walkthrough
+- **[Configuration Guide](CONFIGURATION.md)** - Detailed configuration options
+- **[Performance Tuning](PERFORMANCE.md)** - Optimization guidelines
+- **[Runbook](docs/runbook/README.md)** - Common issues and solutions
 
 ---
 
@@ -1026,6 +1005,8 @@ This project is licensed under the MIT License - see the [LICENSE.md](LICENSE.md
 ---
 
 ## 🙏 Acknowledgments
+
+Based on [distributed-rate-limiter](https://github.com/uppnrise/distributed-rate-limiter) by Burhanettin Nacar.
 
 - **Spring Boot Team** - For the excellent framework
 - **Redis Labs** - For the high-performance data store

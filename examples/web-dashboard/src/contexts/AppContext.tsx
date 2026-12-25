@@ -1,7 +1,12 @@
-import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import { createContext, useContext, useState, useEffect, useRef, ReactNode } from 'react';
+import { compareMetrics, MAX_SAMPLES, type KeyActivity, type Sample } from '@/lib/traffic';
 import { rateLimiterApi, SystemMetrics } from '@/services/rateLimiterApi';
 
 interface AppState {
+  /** Requests per second between polls, oldest first */
+  samples: Sample[];
+  /** What changed per key between polls, newest first */
+  activity: KeyActivity[];
   realtimeMetrics: SystemMetrics | null;
   userPreferences: {
     theme: 'light' | 'dark' | 'system';
@@ -26,6 +31,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     autoRefresh: true,
   });
   const [isConnected, setIsConnected] = useState(false);
+  const [samples, setSamples] = useState<Sample[]>([]);
+  const [activity, setActivity] = useState<KeyActivity[]>([]);
+  const previousRef = useRef<{ at: number; metrics: SystemMetrics } | null>(null);
 
   // Load preferences from localStorage
   useEffect(() => {
@@ -54,8 +62,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const fetchMetrics = async () => {
       try {
         const metrics = await rateLimiterApi.getMetrics();
+        const at = Date.now();
         setRealtimeMetrics(metrics);
         setIsConnected(true);
+        // Two polls come at once when a paused tab wakes up; a rate over that moment would be a false spike
+        if (previousRef.current && at - previousRef.current.at < 2000) return;
+        if (previousRef.current) {
+          const { sample, activity: changes } = compareMetrics(previousRef.current, { at, metrics });
+          setSamples((prev) => [...prev, sample].slice(-MAX_SAMPLES));
+          setActivity((prev) => [...changes, ...prev].slice(0, 200));
+        }
+        previousRef.current = { at, metrics };
       } catch (error) {
         console.error('Failed to fetch metrics:', error);
         setIsConnected(false);
@@ -87,6 +104,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   return (
     <AppContext.Provider
       value={{
+        samples,
+        activity,
         realtimeMetrics,
         userPreferences,
         isConnected,

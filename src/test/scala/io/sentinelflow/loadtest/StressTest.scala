@@ -10,6 +10,9 @@ import scala.concurrent.duration._
  */
 class StressTest extends Simulation {
 
+  // The server must accept the API key "api-key-1". LOAD_TEST_ADMIN_TOKEN comes from POST /admin/auth/token.
+  val adminToken = "Bearer " + sys.env.getOrElse("LOAD_TEST_ADMIN_TOKEN", "")
+
   val httpProtocol = http
     .baseUrl(System.getProperty("stress.test.baseUrl", "http://localhost:8080"))
     .acceptHeader("application/json")
@@ -28,7 +31,7 @@ class StressTest extends Simulation {
     .during(stressTestDuration) {
       exec(http("high-freq-rate-limit")
         .post("/api/ratelimit/check")
-        .body(StringBody("""{"key": "stress-test-${__threadNum()}", "tokensRequested": 1}""")).asJson
+        .body(StringBody("""{"key": "stress-test-#{randomInt(1,50)}", "tokens": 1, "apiKey": "api-key-1"}""")).asJson
         .check(status.in(200, 429)))
         .pause(10.milliseconds, 50.milliseconds)
     }
@@ -39,7 +42,7 @@ class StressTest extends Simulation {
       repeat(5) {
         exec(http("burst-request")
           .post("/api/ratelimit/check")
-          .body(StringBody("""{"key": "burst-${__UUID()}", "tokensRequested": 5}""")).asJson
+          .body(StringBody("""{"key": "burst-#{randomUuid()}", "tokens": 5, "apiKey": "api-key-1"}""")).asJson
           .check(status.in(200, 429)))
       }
       .pause(1.second, 3.seconds)
@@ -50,12 +53,13 @@ class StressTest extends Simulation {
     .during(stressTestDuration) {
       exec(http("concurrent-benchmark")
         .post("/api/benchmark/run")
+      .header("Authorization", adminToken)
         .body(StringBody("""{
           "concurrentThreads": 10,
           "requestsPerThread": 100,
           "durationSeconds": 10,
           "tokensPerRequest": 1,
-          "keyPrefix": "stress-bench-${__threadNum()}"
+          "keyPrefix": "stress-bench"
         }""")).asJson
         .check(status.is(200))
         .check(jsonPath("$.success").is("true")))
@@ -68,7 +72,7 @@ class StressTest extends Simulation {
       randomSwitch(
         40.0 -> exec(http("mixed-rate-limit")
           .post("/api/ratelimit/check")
-          .body(StringBody("""{"key": "mixed-${__UUID()}", "tokensRequested": 1}""")).asJson
+          .body(StringBody("""{"key": "mixed-#{randomUuid()}", "tokens": 1, "apiKey": "api-key-1"}""")).asJson
           .check(status.in(200, 429))),
         
         30.0 -> exec(http("mixed-health")
@@ -76,11 +80,13 @@ class StressTest extends Simulation {
           .check(status.is(200))),
         
         20.0 -> exec(http("mixed-metrics")
-          .get("/actuator/metrics")
+          .get("/actuator/prometheus")
+          .header("Accept", "text/plain")
           .check(status.is(200))),
         
         10.0 -> exec(http("mixed-config")
           .get("/api/ratelimit/config")
+          .header("Authorization", adminToken)
           .check(status.is(200)))
       ).pause(50.milliseconds, 200.milliseconds)
     }
@@ -90,7 +96,7 @@ class StressTest extends Simulation {
     .during(stressTestDuration) {
       exec(http("resource-test")
         .post("/api/ratelimit/check")
-        .body(StringBody("""{"key": "resource-${__UUID()}", "tokensRequested": 10}""")).asJson
+        .body(StringBody("""{"key": "resource-#{randomUuid()}", "tokens": 10, "apiKey": "api-key-1"}""")).asJson
         .check(status.in(200, 429, 503)))
         .pause(1.millisecond, 10.milliseconds)
     }

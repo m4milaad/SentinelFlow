@@ -1,6 +1,8 @@
 package io.sentinelflow.ratelimit;
 
+import io.netty.resolver.DefaultAddressResolverGroup;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.data.redis.autoconfigure.ClientResourcesBuilderCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
@@ -49,6 +51,15 @@ public class RedisRateLimiterConfiguration {
         
         template.afterPropertiesSet();
         return template;
+    }
+    
+    /**
+     * Look up the Redis address through the JVM, which asks again after 30 seconds. The client's own cache
+     * follows the DNS record, 10 minutes in Docker, and keeps trying the old address of a restarted Redis.
+     */
+    @Bean
+    public ClientResourcesBuilderCustomizer redisAddressLookup() {
+        return builder -> builder.addressResolverGroup(DefaultAddressResolverGroup.INSTANCE);
     }
     
     /**

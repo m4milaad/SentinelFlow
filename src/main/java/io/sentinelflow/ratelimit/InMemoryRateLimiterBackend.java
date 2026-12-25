@@ -1,5 +1,6 @@
 package io.sentinelflow.ratelimit;
 
+import jakarta.annotation.PreDestroy;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
 
@@ -60,11 +61,13 @@ public class InMemoryRateLimiterBackend implements RateLimiterBackend {
     
     @Override
     public RateLimiter getRateLimiter(String key, RateLimitConfig config) {
-        BucketHolder holder = buckets.computeIfAbsent(key, k -> {
-            RateLimiter rateLimiter = createRateLimiter(config);
-            return new BucketHolder(rateLimiter, config);
-        });
-        
+        BucketHolder holder = buckets.get(key);
+        if (holder == null || !holder.config.equals(config)) {
+            holder = buckets.compute(key, (k, old) -> old != null && old.config.equals(config)
+                ? old
+                : new BucketHolder(createRateLimiter(config, old != null ? old.rateLimiter : null), config));
+        }
+
         holder.updateAccessTime();
         return holder.rateLimiter;
     }
@@ -74,6 +77,12 @@ public class InMemoryRateLimiterBackend implements RateLimiterBackend {
         return true; // In-memory is always available
     }
     
+    @Override
+    public boolean remove(String key) {
+        String components = RateLimiterBackend.componentPrefix(key);
+        return buckets.keySet().removeIf(name -> name.equals(key) || name.startsWith(components));
+    }
+
     @Override
     public void clear() {
         buckets.clear();
@@ -99,9 +108,26 @@ public class InMemoryRateLimiterBackend implements RateLimiterBackend {
     }
     
     /**
+     * Create a limiter to replace {@code previous} after a config change. What was already used
+     * stays used, so changing a limit does not hand out a full new quota.
+     */
+    static RateLimiter createRateLimiter(RateLimitConfig config, RateLimiter previous) {
+        RateLimiter limiter = createRateLimiter(config);
+        if (previous != null) {
+            // A composite reports the sum of its capacities, so look at its fullest component instead
+            int used = previous instanceof CompositeRateLimiter composite
+                ? composite.getComponents().stream()
+                    .mapToInt(c -> c.getRateLimiter().getCapacity() - c.getCurrentTokens()).max().orElse(0)
+                : previous.getCapacity() - previous.getCurrentTokens();
+            limiter.tryConsume(Math.min(used, limiter.getCurrentTokens()));
+        }
+        return limiter;
+    }
+
+    /**
      * Factory method to create the appropriate rate limiter based on configuration.
      */
-    private RateLimiter createRateLimiter(RateLimitConfig config) {
+    static RateLimiter createRateLimiter(RateLimitConfig config) {
         switch (config.getAlgorithm()) {
             case TOKEN_BUCKET:
                 return new TokenBucket(config.getCapacity(), config.getRefillRate());
@@ -109,6 +135,13 @@ public class InMemoryRateLimiterBackend implements RateLimiterBackend {
                 return new SlidingWindow(config.getCapacity(), config.getRefillRate());
             case FIXED_WINDOW:
                 return new FixedWindow(config.getCapacity(), config.getRefillRate());
+            case LEAKY_BUCKET:
+                // Capacity is the bucket size and refillRate the leak rate
+                return new LeakyBucket(config.getCapacity(), config.getRefillRate());
+            case COMPOSITE:
+                return CompositeRateLimiter.standard(config.getCapacity(),
+                    new TokenBucket(config.getCapacity(), config.getRefillRate()),
+                    windowCapacity -> new SlidingWindow(windowCapacity, config.getRefillRate()));
             default:
                 throw new IllegalArgumentException("Unknown algorithm: " + config.getAlgorithm());
         }
@@ -167,6 +200,7 @@ public class InMemoryRateLimiterBackend implements RateLimiterBackend {
         cleanupExpiredBuckets(buckets, cleanupCounter, lastCleanupTime);
     }
     
+    @PreDestroy
     public void shutdown() {
         cleanupExecutor.shutdown();
         try {

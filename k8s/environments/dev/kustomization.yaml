@@ -1,55 +1,35 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
-metadata:
-  name: rate-limiter-dev
-  namespace: rate-limiter-dev
-
 namespace: rate-limiter-dev
 
-namePrefix: dev-
-
 resources:
-- ../../base/namespace.yaml
-- ../../base/configmap.yaml
-- ../../base/secrets.yaml
-- ../../base/rbac.yaml
-- ../../base/redis.yaml
-- ../../base/deployment.yaml
-- ../../base/ingress.yaml
+- ../../base
 
-patchesStrategicMerge:
-- namespace-patch.yaml
-- deployment-patch.yaml
-- configmap-patch.yaml
-- ingress-patch.yaml
+patches:
+- path: namespace-patch.yaml
+  target:
+    kind: Namespace
+- path: deployment-patch.yaml
+- path: configmap-patch.yaml
+- path: ingress-patch.yaml
+- target:
+    kind: PodDisruptionBudget
+  patch: |-
+    - op: replace
+      path: /spec/minAvailable
+      value: 0
 
 images:
 - name: ghcr.io/m4milaad/sentinelflow
   newTag: dev-latest
 
-configMapGenerator:
-- name: rate-limiter-config
-  behavior: merge
-  literals:
-  - |
-    application-dev.properties=
-    # Development overrides
-    spring.profiles.active=dev
-    ratelimiter.capacity=100
-    ratelimiter.refillRate=20
-    management.endpoints.web.exposure.include=*
-    management.endpoint.health.show-details=always
-    logging.level.io.sentinelflow=DEBUG
-
+# Throwaway values for development only
 secretGenerator:
 - name: rate-limiter-secrets
-  behavior: merge
   literals:
-  - redis-password=""
-  - admin-password=ZGV2LXBhc3N3b3Jk  # "dev-password" base64
-  - api-keys=ZGV2LWFwaS1rZXk=  # "dev-api-key" base64
-
-replicas:
-- name: rate-limiter
-  count: 1
+  - redis-password=dev-redis-password
+  - admin-username=admin
+  - admin-password=dev-password
+  - api-keys=dev-api-key
+  - admin-jwt-signing-key=dev-only-signing-key-do-not-use-elsewhere

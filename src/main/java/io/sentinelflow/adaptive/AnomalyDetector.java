@@ -5,12 +5,14 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Detects anomalies in traffic patterns using statistical methods
@@ -20,13 +22,24 @@ public class AnomalyDetector {
     
     private static final Logger logger = LoggerFactory.getLogger(AnomalyDetector.class);
     
-    // Store baseline statistics for anomaly detection
-    private final Map<String, TrafficStats> baselineStats = new ConcurrentHashMap<>();
+    // Tokens per second of each key, one entry per second that had requests
     private final Map<String, List<Double>> recentRates = new ConcurrentHashMap<>();
     private final ApplicationEventPublisher eventPublisher;
     
     private static final int BASELINE_WINDOW = 1000; // Number of data points for baseline
+    private static final int MIN_BASELINE = 100; // Data points needed before anything is judged
+    private static final int CURRENT_WINDOW = 10; // Latest data points, compared with the ones before
     private static final double Z_SCORE_THRESHOLD = 3.0; // 3-sigma rule
+    private static final double MIN_ABUSE_FACTOR = 3.0; // Only rates this far above normal count as abuse
+    private static final long IDLE_MS = TimeUnit.HOURS.toMillis(1);
+
+    /** Tokens requested in the second that is still running. */
+    private static class CurrentSecond {
+        long second;
+        double tokens;
+    }
+
+    private final Map<String, CurrentSecond> currentSeconds = new ConcurrentHashMap<>();
     
     public AnomalyDetector() {
         this(null);
@@ -35,6 +48,64 @@ public class AnomalyDetector {
     @Autowired
     public AnomalyDetector(@Autowired(required = false) ApplicationEventPublisher eventPublisher) {
         this.eventPublisher = eventPublisher;
+    }
+
+    /**
+     * Count a request. When a second is over, its rate is compared with what is normal for the key
+     * and an {@link AnomalyEvent} is published if it is far too high.
+     */
+    public void recordRequest(String key, int tokens) {
+        recordRequest(key, tokens, System.currentTimeMillis() / 1000);
+    }
+
+    void recordRequest(String key, int tokens, long second) {
+        double[] finished = {-1};
+        currentSeconds.compute(key, (k, current) -> {
+            CurrentSecond next = current != null ? current : new CurrentSecond();
+            if (next.second != second) {
+                finished[0] = current != null ? current.tokens : -1;
+                next.second = second;
+                next.tokens = 0;
+            }
+            next.tokens += tokens;
+            return next;
+        });
+        if (finished[0] >= 0) {
+            try {
+                recordTrafficRate(key, finished[0]);
+                reportAbuse(key);
+            } catch (RuntimeException e) {
+                logger.error("Anomaly detection failed for key {}", key, e); // must not fail the rate limit check
+            }
+        }
+    }
+
+    private void reportAbuse(String key) {
+        AnomalyScore score = detectAnomalies(key);
+        TrafficStats current = getCurrentStats(key);
+        TrafficStats baseline = getBaselineStats(key);
+        if (eventPublisher == null || !score.isAnomaly() || current == null || baseline == null
+                || current.mean < baseline.mean * MIN_ABUSE_FACTOR) {
+            return;
+        }
+        // Forget the abusive seconds, or they would become the new normal and keep triggering
+        List<Double> rates = recentRates.get(key);
+        if (rates != null) {
+            synchronized (rates) {
+                rates.subList(Math.max(0, rates.size() - CURRENT_WINDOW), rates.size()).clear();
+            }
+        }
+        eventPublisher.publishEvent(new AnomalyEvent(this, key, score));
+    }
+
+    @Scheduled(fixedDelay = 600_000)
+    void forgetIdleKeys() {
+        long cutoff = (System.currentTimeMillis() - IDLE_MS) / 1000;
+        currentSeconds.forEach((key, current) -> {
+            if (current.second < cutoff) {
+                clearBaseline(key);
+            }
+        });
     }
 
     /**
@@ -49,11 +120,6 @@ public class AnomalyDetector {
             // Keep only recent data
             if (rates.size() > BASELINE_WINDOW) {
                 rates.remove(0);
-            }
-            
-            // Update baseline if we have enough data
-            if (rates.size() >= 100) {
-                updateBaseline(key, rates);
             }
         }
     }
@@ -95,11 +161,6 @@ public class AnomalyDetector {
             .zScore(zScore)
             .build();
 
-        // Publish event for abuse mitigation layer
-        if (isAnomaly && eventPublisher != null) {
-            eventPublisher.publishEvent(new AnomalyEvent(this, key, score));
-        }
-
         return score;
     }
     
@@ -113,8 +174,8 @@ public class AnomalyDetector {
         }
         
         synchronized (rates) {
-            // Use last 10 data points for current stats
-            int startIndex = Math.max(0, rates.size() - 10);
+            // Use the last data points for current stats
+            int startIndex = Math.max(0, rates.size() - CURRENT_WINDOW);
             List<Double> recent = rates.subList(startIndex, rates.size());
             
             double mean = recent.stream().mapToDouble(Double::doubleValue).average().orElse(0.0);
@@ -124,34 +185,30 @@ public class AnomalyDetector {
         }
     }
     
-    /**
-     * Get baseline traffic statistics
-     */
+    /** What is normal for the key. Leaves out the current window, which would hide a spike in its own baseline. */
     private TrafficStats getBaselineStats(String key) {
-        return baselineStats.get(key);
-    }
-    
-    /**
-     * Update baseline statistics
-     */
-    private void updateBaseline(String key, List<Double> rates) {
+        List<Double> rates = recentRates.get(key);
+        if (rates == null) {
+            return null;
+        }
         synchronized (rates) {
-            double mean = rates.stream().mapToDouble(Double::doubleValue).average().orElse(0.0);
-            double stdDev = calculateStdDev(rates, mean);
-            
-            baselineStats.put(key, new TrafficStats(mean, stdDev));
+            if (rates.size() < MIN_BASELINE + CURRENT_WINDOW) {
+                return null;
+            }
+            List<Double> earlier = rates.subList(0, rates.size() - CURRENT_WINDOW);
+            double mean = earlier.stream().mapToDouble(Double::doubleValue).average().orElse(0.0);
+            return new TrafficStats(mean, calculateStdDev(earlier, mean));
         }
     }
-    
+
     /**
      * Calculate z-score for anomaly detection
      */
     private double calculateZScore(TrafficStats current, TrafficStats baseline) {
-        if (baseline.stdDev == 0) {
-            return 0.0;
-        }
+        // Very steady traffic has almost no deviation, and any change would look extreme
+        double stdDev = Math.max(baseline.stdDev, Math.max(1.0, baseline.mean * 0.1));
         
-        return (current.mean - baseline.mean) / baseline.stdDev;
+        return (current.mean - baseline.mean) / stdDev;
     }
     
     /**
@@ -218,7 +275,7 @@ public class AnomalyDetector {
      * Clear baseline for a key
      */
     public void clearBaseline(String key) {
-        baselineStats.remove(key);
+        currentSeconds.remove(key);
         recentRates.remove(key);
     }
     

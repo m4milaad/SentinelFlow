@@ -151,6 +151,10 @@ Content-Type: application/json
 GET /api/performance/trend/BasicLoadTest?limit=20
 ```
 
+### Load Tests From the Dashboard
+
+The Load testing page, or `POST /api/load-tests`, sends real HTTP requests with traffic patterns and reports response times. See [API.md](docs/API.md#load-tests).
+
 ### Existing Benchmark Endpoints
 
 #### Run Performance Benchmark
@@ -189,13 +193,10 @@ Content-Type: application/json
 #### Regression Detection
 - `performance.baseline.storage.path`: Baseline storage file path (default: ./target/performance-baselines.json)
 
-### Environment Variables for CI/CD
+### Access
 
-- `LOAD_TEST_BASE_URL`: Application URL for load testing
-- `LOAD_TEST_DURATION`: Test duration
-- `LOAD_TEST_MAX_USERS`: Maximum users
-- `LOAD_TEST_RESPONSE_TIME_THRESHOLD`: Response time threshold
-- `LOAD_TEST_SUCCESS_RATE_THRESHOLD`: Success rate threshold
+- The service must accept the API key `api-key-1` (start it with `API_KEYS=api-key-1`)
+- `LOAD_TEST_ADMIN_TOKEN`: environment variable with an admin token from `POST /admin/auth/token`
 
 ## Test Results and Reporting
 
@@ -271,10 +272,10 @@ The following artifacts are uploaded in CI/CD:
 curl http://localhost:8080/actuator/health
 
 # Monitor metrics
-curl http://localhost:8080/actuator/metrics
+curl http://localhost:8080/actuator/prometheus
 
 # Performance monitoring
-curl http://localhost:8080/api/performance/health
+curl -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/performance/health
 ```
 
 #### Load Test Debugging

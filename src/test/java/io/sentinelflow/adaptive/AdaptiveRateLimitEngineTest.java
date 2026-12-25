@@ -60,7 +60,6 @@ class AdaptiveRateLimitEngineTest {
         // Assert
         verify(trafficAnalyzer).recordTrafficEvent("test:key", 1, true);
         verify(behaviorModeler).recordRequest("test:key", 1, true);
-        verify(anomalyDetector).recordTrafficRate("test:key", 1);
     }
 
     @Test
@@ -185,5 +184,23 @@ class AdaptiveRateLimitEngineTest {
         assertEquals(500, override.capacity);
         assertEquals(50, override.refillRate);
         assertEquals("Test reason", override.reason);
+    }
+
+    @Test
+    void testReductionNeverRaisesASmallLimitAndIsUndoneLater() {
+        RateLimitConfig config = new RateLimitConfig(8, 2);
+        when(configurationResolver.resolveConfig("small")).thenReturn(config);
+        when(adaptiveModel.predict(any(), any(), any(), any(), anyInt(), anyInt())).thenReturn(
+            AdaptationDecision.builder().shouldAdapt(true).confidence(0.9).recommendedCapacity(5)
+                .recommendedRefillRate(1).reasoning(java.util.Map.of()).build(),
+            AdaptationDecision.builder().shouldAdapt(false).confidence(0.9).reasoning(java.util.Map.of()).build());
+        engine.recordTrafficEvent("small", 1, true);
+
+        engine.evaluateAdaptations();
+        assertEquals(1, engine.applyTo("small", config).getRefillRate());
+        assertTrue(engine.applyTo("small", config).getCapacity() <= 8);
+
+        engine.evaluateAdaptations();
+        assertEquals(config, engine.applyTo("small", config));
     }
 }

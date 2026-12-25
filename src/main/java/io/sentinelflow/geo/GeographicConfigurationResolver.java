@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * Resolves geographic rate limit configurations based on location and key patterns.
@@ -23,9 +24,10 @@ public class GeographicConfigurationResolver {
     private static final Logger logger = LoggerFactory.getLogger(GeographicConfigurationResolver.class);
 
     // In-memory storage for geographic rules (in production, this could be externalized)
-    private final List<GeographicRateLimitConfig> geographicRules = new ArrayList<>();
+    private final List<GeographicRateLimitConfig> geographicRules = new CopyOnWriteArrayList<>();
     
     // Cache for resolved configurations
+    private static final int MAX_CACHE_SIZE = 10_000;
     private final ConcurrentHashMap<String, RateLimitConfig> configCache = new ConcurrentHashMap<>();
 
     /**
@@ -50,11 +52,16 @@ public class GeographicConfigurationResolver {
         RateLimitConfig resolved = doResolveGeographicConfig(key, geoLocation);
         
         // Cache the result if found
-        if (resolved != null) {
+        if (resolved != null && configCache.size() < MAX_CACHE_SIZE && !hasTimeLimitedRules()) {
             configCache.put(cacheKey, resolved);
         }
         
         return resolved;
+    }
+
+    /** Which rule applies then depends on the clock, so results cannot be cached. */
+    private boolean hasTimeLimitedRules() {
+        return geographicRules.stream().anyMatch(r -> r.getValidFrom() != null || r.getValidUntil() != null);
     }
 
     private RateLimitConfig doResolveGeographicConfig(String key, GeoLocation geoLocation) {
@@ -84,7 +91,13 @@ public class GeographicConfigurationResolver {
         if (rule == null) {
             throw new IllegalArgumentException("Geographic rule cannot be null");
         }
+        if (rule.getLimits() == null || rule.getLimits().getCapacity() < 1 || rule.getLimits().getRefillRate() < 1) {
+            throw new IllegalArgumentException("Geographic rule needs limits with capacity and refill rate of at least 1");
+        }
         
+        if (rule.getId() == null) {
+            rule.setId(java.util.UUID.randomUUID().toString()); // without an id it could not be removed
+        }
         geographicRules.add(rule);
         clearCache(); // Clear cache when rules change
         

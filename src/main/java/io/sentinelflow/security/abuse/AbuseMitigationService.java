@@ -40,6 +40,14 @@ public class AbuseMitigationService {
         this.meterRegistry = meterRegistry;
     }
 
+    public boolean isEnabled() {
+        return properties.isEnabled();
+    }
+
+    public boolean isBlocked(String key) {
+        return properties.isEnabled() && blockedKeyStore.isBlocked(key);
+    }
+
     /**
      * Handle an anomaly event from the AnomalyDetector.
      */

@@ -1,204 +1,234 @@
-import { useState, useEffect, useRef } from "react";
-import { AlgorithmSelector } from "@/components/algorithms/AlgorithmSelector";
-import { ConfigurationPanel } from "@/components/algorithms/ConfigurationPanel";
-import { TrafficSimulation } from "@/components/algorithms/TrafficSimulation";
-import { VisualizationArea } from "@/components/algorithms/VisualizationArea";
-import { ResultsPanel } from "@/components/algorithms/ResultsPanel";
-import { toast } from "sonner";
-import {
-  AlgorithmType,
-  AlgorithmConfig,
-  AlgorithmStats,
-  TrafficPattern,
-} from "@/types/algorithms";
+import { useEffect, useRef, useState } from "react";
+import { Info, Play, Square } from "lucide-react";
+import { AlgorithmInfoModal } from "@/components/AlgorithmInfoModal";
+import { TrafficChart, TrafficLegend } from "@/components/TrafficChart";
+import { PageHeader } from "@/components/layout/PageHeader";
+import { Section } from "@/components/Section";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Slider } from "@/components/ui/slider";
+import { algorithmName, formatPercent } from "@/lib/format";
+import type { Sample } from "@/lib/traffic";
+import type { AlgorithmConfig, AlgorithmType, TrafficPattern } from "@/types/algorithms";
 import { AlgorithmSimulator, generateTrafficPattern } from "@/utils/algorithmSimulator";
 
-interface VisualizationData {
-  time: number;
-  [key: string]: number;
+const algorithms: { type: AlgorithmType; description: string }[] = [
+  { type: "token-bucket", description: "Lets a burst through, then the refill rate" },
+  { type: "leaky-bucket", description: "Fills up with a burst, drains at a steady rate" },
+  { type: "sliding-window", description: "Counts requests in the time just passed" },
+  { type: "fixed-window", description: "Counts from zero in every new window" },
+];
+
+const settings: { name: keyof AlgorithmConfig; label: string; unit: string; max: number }[] = [
+  { name: "capacity", label: "Capacity", unit: "requests", max: 100 },
+  { name: "refillRate", label: "Refill, for the buckets", unit: "per second", max: 50 },
+  { name: "timeWindow", label: "Length, for the windows", unit: "seconds", max: 60 },
+];
+
+const SECONDS_SHOWN = 60;
+
+interface Run {
+  samples: Sample[];
+  allowed: number;
+  rejected: number;
+  reason?: string;
 }
 
+type Runs = Partial<Record<AlgorithmType, Run>>;
+
 const Algorithms = () => {
-  const [selectedAlgorithms, setSelectedAlgorithms] = useState<AlgorithmType[]>([]);
-  const [config, setConfig] = useState<AlgorithmConfig>({
-    capacity: 10,
-    refillRate: 5,
-    timeWindow: 10,
-  });
-  const [isRunning, setIsRunning] = useState(false);
-  const [trafficPattern, setTrafficPattern] = useState<TrafficPattern>("steady");
-  const [simulationSpeed, setSimulationSpeed] = useState(1);
-  const [visualizationData, setVisualizationData] = useState<VisualizationData[]>([]);
-  const [lastEvents, setLastEvents] = useState<Map<AlgorithmType, { allowed: boolean; reason: string }>>(new Map());
-  const [stats, setStats] = useState<Map<AlgorithmType, AlgorithmStats>>(new Map());
+  const [selected, setSelected] = useState<AlgorithmType[]>(["token-bucket", "fixed-window"]);
+  const [config, setConfig] = useState<AlgorithmConfig>({ capacity: 20, refillRate: 2, timeWindow: 10 });
+  const [pattern, setPattern] = useState<TrafficPattern>("spike");
+  const [speed, setSpeed] = useState("4");
+  const [running, setRunning] = useState(false);
+  const [runs, setRuns] = useState<Runs>({});
+  const [infoFor, setInfoFor] = useState<AlgorithmType | null>(null);
+  const second = useRef(0);
 
-  const [simulator] = useState(() => new AlgorithmSimulator(config));
-  const simulatorRef = useRef<AlgorithmSimulator | null>(simulator);
-  const timeRef = useRef(0);
-  const statsRef = useRef<Map<AlgorithmType, { total: number; rejected: number; responseTimes: number[]; allowedBursts: number }>>(new Map());
-
-  const handleToggleAlgorithm = (algorithm: AlgorithmType) => {
-    setSelectedAlgorithms((prev) => {
-      if (prev.includes(algorithm)) {
-        return prev.filter((a) => a !== algorithm);
-      }
-      return [...prev, algorithm];
-    });
-  };
-
-  const handleApplyConfig = () => {
-    if (simulatorRef.current) {
-      simulatorRef.current.updateConfig(config);
-      setVisualizationData([]);
-      timeRef.current = 0;
-      toast.success("Configuration applied successfully");
-    }
-  };
-
-  const handleStartSimulation = () => {
-    if (selectedAlgorithms.length === 0) {
-      toast.error("Please select at least one algorithm");
-      return;
-    }
-
-    if (simulatorRef.current) {
-      simulatorRef.current.initialize(selectedAlgorithms);
-      setVisualizationData([]);
-      timeRef.current = 0;
-      statsRef.current.clear();
-      selectedAlgorithms.forEach((algo) => {
-        statsRef.current.set(algo, {
-          total: 0,
-          rejected: 0,
-          responseTimes: [],
-          allowedBursts: 0,
-        });
-      });
-    }
-
-    setIsRunning(true);
-    toast.success("Simulation started");
-  };
-
-  const handleStopSimulation = () => {
-    setIsRunning(false);
-    calculateFinalStats();
-    toast.info("Simulation stopped");
-  };
-
-  const calculateFinalStats = () => {
-    const finalStats = new Map<AlgorithmType, AlgorithmStats>();
-    
-    statsRef.current.forEach((stat, algo) => {
-      const rejectionRate = stat.total > 0 ? (stat.rejected / stat.total) * 100 : 0;
-      const avgResponseTime = stat.responseTimes.length > 0
-        ? stat.responseTimes.reduce((a, b) => a + b, 0) / stat.responseTimes.length
-        : 0;
-      const burstEfficiency = stat.total > 0 ? (stat.allowedBursts / stat.total) * 100 : 0;
-
-      finalStats.set(algo, {
-        totalRequests: stat.total,
-        rejectionRate,
-        avgResponseTime,
-        burstEfficiency,
-      });
-    });
-
-    setStats(finalStats);
-  };
-
+  // Another setting or algorithm starts the comparison from the beginning, so all see the same traffic
   useEffect(() => {
-    if (!isRunning || !simulatorRef.current) return;
+    if (!running) return;
+    setRuns({});
+    second.current = 0;
+
+    const simulator = new AlgorithmSimulator(config);
+    simulator.initialize(selected);
 
     const interval = setInterval(() => {
-      const currentTime = Date.now();
-      timeRef.current += 1;
-      const numRequests = generateTrafficPattern(trafficPattern, timeRef.current);
-
-      const newDataPoint: VisualizationData = { time: timeRef.current };
-      const newEvents = new Map<AlgorithmType, { allowed: boolean; reason: string }>();
-
-      selectedAlgorithms.forEach((algo) => {
-        let allowedCount = 0;
-        
-        for (let i = 0; i < numRequests; i++) {
-          const result = simulatorRef.current!.processRequest(algo, currentTime);
-          
-          const stat = statsRef.current.get(algo)!;
-          stat.total += 1;
-          if (!result.allowed) {
-            stat.rejected += 1;
-          } else {
-            allowedCount += 1;
-          }
-          stat.responseTimes.push(Math.random() * 100 + 50);
-          
-          if (i === numRequests - 1) {
-            newEvents.set(algo, {
-              allowed: result.allowed,
-              reason: result.reason,
-            });
-          }
-        }
-
-        if (numRequests > 1 && allowedCount > 0) {
-          const stat = statsRef.current.get(algo)!;
-          stat.allowedBursts += allowedCount;
-        }
-
-        const state = simulatorRef.current!.getState(algo);
-        newDataPoint[algo] = state?.tokens ?? 0;
+      const at = ++second.current;
+      const requests = generateTrafficPattern(pattern, at);
+      const step = selected.map((algorithm) => {
+        const results = Array.from({ length: requests }, () => simulator.processRequest(algorithm, at * 1000));
+        const allowed = results.filter((r) => r.allowed).length;
+        return { algorithm, allowed, rejected: requests - allowed, reason: results[results.length - 1]?.reason };
       });
 
-      setLastEvents(newEvents);
-      setVisualizationData((prev) => {
-        const updated = [...prev, newDataPoint];
-        return updated.slice(-60); // Keep last 60 data points
-      });
-    }, 1000 / simulationSpeed);
+      setRuns((prev) =>
+        Object.fromEntries(
+          step.map(({ algorithm, allowed, rejected, reason }) => {
+            const run = prev[algorithm] ?? { samples: [], allowed: 0, rejected: 0 };
+            return [
+              algorithm,
+              {
+                samples: [...run.samples, { at, allowed, rejected }].slice(-SECONDS_SHOWN),
+                allowed: run.allowed + allowed,
+                rejected: run.rejected + rejected,
+                reason,
+              },
+            ];
+          }),
+        ),
+      );
+    }, 1000 / Number(speed));
 
     return () => clearInterval(interval);
-  }, [isRunning, selectedAlgorithms, trafficPattern, simulationSpeed]);
+  }, [running, selected, config, pattern, speed]);
+
+  const shown = algorithms.filter(({ type }) => selected.includes(type));
+  const max = Math.max(
+    5,
+    ...shown.flatMap(({ type }) => runs[type]?.samples ?? []).map((s) => Math.max(s.allowed, s.rejected)),
+  );
 
   return (
-    <div className="space-y-6 animate-fade-in">
-      <div>
-        <h2 className="text-3xl font-bold tracking-tight text-foreground">
-          Algorithm Comparison
-        </h2>
-        <p className="text-muted-foreground">
-          Interactive visualization of rate limiting algorithms
-        </p>
-      </div>
-
-      <AlgorithmSelector selected={selectedAlgorithms} onToggle={handleToggleAlgorithm} />
-
-      <div className="grid gap-6 lg:grid-cols-2">
-        <ConfigurationPanel
-          config={config}
-          onChange={setConfig}
-          onApply={handleApplyConfig}
-        />
-
-        <TrafficSimulation
-          isRunning={isRunning}
-          pattern={trafficPattern}
-          speed={simulationSpeed}
-          onPatternChange={setTrafficPattern}
-          onSpeedChange={setSimulationSpeed}
-          onStart={handleStartSimulation}
-          onStop={handleStopSimulation}
-        />
-      </div>
-
-      <VisualizationArea
-        selectedAlgorithms={selectedAlgorithms}
-        data={visualizationData}
-        lastEvents={lastEvents}
+    <>
+      <PageHeader
+        title="Algorithms"
+        description="Send the same traffic through several algorithms and compare what each lets through. This is a simulation in your browser."
       />
 
-      <ResultsPanel stats={stats} />
-    </div>
+      <div className="grid items-start gap-4 xl:grid-cols-[20rem_minmax(0,1fr)]">
+        <Section title="Simulation">
+          <div className="space-y-6">
+            <fieldset className="space-y-4">
+              <legend className="sr-only">Algorithms</legend>
+              {algorithms.map(({ type, description }) => (
+                <div key={type} className="flex items-start gap-3">
+                  <Checkbox
+                    id={type}
+                    className="mt-0.5"
+                    checked={selected.includes(type)}
+                    onCheckedChange={(checked) =>
+                      setSelected((prev) => (checked ? [...prev, type] : prev.filter((a) => a !== type)))
+                    }
+                  />
+                  <Label htmlFor={type} className="flex-1 leading-snug">
+                    {algorithmName(type)}
+                    <span className="mt-0.5 block font-normal text-muted-foreground">{description}</span>
+                  </Label>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="-mt-1.5 h-8 w-8 text-muted-foreground"
+                    aria-label={`How ${algorithmName(type)} works`}
+                    onClick={() => setInfoFor(type)}
+                  >
+                    <Info aria-hidden="true" />
+                  </Button>
+                </div>
+              ))}
+            </fieldset>
+
+            {settings.map(({ name, label, unit, max: most }) => (
+              <div key={name} className="space-y-3">
+                <div className="flex justify-between gap-2 text-sm">
+                  <span id={`${name}-label`}>{label}</span>
+                  <span className="tabular-nums text-muted-foreground">
+                    {config[name]} {unit}
+                  </span>
+                </div>
+                <Slider
+                  aria-labelledby={`${name}-label`}
+                  value={[config[name]]}
+                  min={1}
+                  max={most}
+                  onValueChange={([value]) => setConfig((prev) => ({ ...prev, [name]: value }))}
+                />
+              </div>
+            ))}
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-2">
+                <Label htmlFor="pattern">Traffic</Label>
+                <Select value={pattern} onValueChange={(value) => setPattern(value as TrafficPattern)}>
+                  <SelectTrigger id="pattern">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="steady">Steady</SelectItem>
+                    <SelectItem value="bursty">Random bursts</SelectItem>
+                    <SelectItem value="spike">Big spikes</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="speed">Speed</Label>
+                <Select value={speed} onValueChange={setSpeed}>
+                  <SelectTrigger id="speed">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {["1", "4", "10"].map((value) => (
+                      <SelectItem key={value} value={value}>
+                        {value}×
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            <Button
+              className="w-full"
+              variant={running ? "outline" : "default"}
+              disabled={selected.length === 0}
+              onClick={() => setRunning(!running)}
+            >
+              {running ? <Square aria-hidden="true" /> : <Play aria-hidden="true" />}
+              {running ? "Stop simulation" : "Start simulation"}
+            </Button>
+          </div>
+        </Section>
+
+        <div className="min-w-0 space-y-4">
+          {shown.length === 0 && (
+            <p className="rounded-2xl bg-card p-6 text-muted-foreground">Choose at least one algorithm to compare.</p>
+          )}
+          {shown.map(({ type }) => {
+            const run = runs[type];
+            return (
+              <Section key={type} title={algorithmName(type)} actions={<TrafficLegend />}>
+                <p className="mb-4 flex flex-wrap items-baseline gap-x-2.5">
+                  <span className="text-3xl font-semibold tabular-nums tracking-tight">
+                    {run ? formatPercent(run.allowed, run.allowed + run.rejected) : "0%"}
+                  </span>
+                  <span className="text-sm text-muted-foreground">
+                    {run
+                      ? `got through, ${run.allowed.toLocaleString()} of ${(run.allowed + run.rejected).toLocaleString()} requests`
+                      : "Start the simulation to see what gets through"}
+                  </span>
+                </p>
+                {run && (
+                  <>
+                    <TrafficChart samples={run.samples} height={180} max={max} formatAt={(at) => `${at} s`} />
+                    <p className="mt-2 min-h-10 text-sm text-muted-foreground">{run.reason}</p>
+                  </>
+                )}
+              </Section>
+            );
+          })}
+        </div>
+      </div>
+
+      <AlgorithmInfoModal
+        algorithm={infoFor}
+        open={infoFor !== null}
+        onOpenChange={(open) => !open && setInfoFor(null)}
+      />
+    </>
   );
 };
 

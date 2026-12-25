@@ -176,7 +176,8 @@ class RedisConnectionFailureTest {
         RateLimiterBackend fallbackBackend = mock(RateLimiterBackend.class);
         RateLimiter failingLimiter = mock(RateLimiter.class);
 
-        when(primaryBackend.isAvailable()).thenReturn(false);
+        when(primaryBackend.getRateLimiter(anyString(), any(RateLimitConfig.class)))
+            .thenThrow(new RuntimeException("Primary backend failure"));
         when(fallbackBackend.getRateLimiter(anyString(), any(RateLimitConfig.class))).thenReturn(failingLimiter);
         when(failingLimiter.tryConsume(anyInt())).thenThrow(new RuntimeException("Fallback failure"));
 
@@ -186,36 +187,27 @@ class RedisConnectionFailureTest {
 
         assertFalse(service.isAllowed("test:fallback-backend-failure", 1));
         verify(fallbackBackend).getRateLimiter(anyString(), any(RateLimitConfig.class));
-        verify(primaryBackend).isAvailable();
     }
 
     @Test
-    void testRedisBackendClearOperation() {
-        // Mock Redis operations
-        when(redisTemplate.keys(anyString())).thenReturn(java.util.Set.of("key1", "key2"));
-        // RedisTemplate.delete returns Long, not void
-        when(redisTemplate.delete(ArgumentMatchers.<String>anyCollection())).thenReturn(2L);
-        
-        redisBackend.clear();
-        
-        verify(redisTemplate).keys("rate_limit:*");
-        verify(redisTemplate).delete(ArgumentMatchers.<String>anyCollection());
-    }
+    void testRedisIsNotAskedAgainRightAfterAFailure() {
+        RateLimiterBackend primaryBackend = mock(RateLimiterBackend.class);
+        when(primaryBackend.getRateLimiter(anyString(), any(RateLimitConfig.class)))
+            .thenThrow(new RuntimeException("Redis down"));
+        SentinelFlowService service = new SentinelFlowService(
+            new ConfigurationResolver(new RateLimiterConfiguration()), primaryBackend, new InMemoryRateLimiterBackend());
 
-    @Test
-    void testRedisBackendActiveCountOperation() {
-        // Mock Redis operations
-        when(redisTemplate.keys(anyString())).thenReturn(java.util.Set.of("key1", "key2", "key3"));
-        
-        assertEquals(3, redisBackend.getActiveCount());
-        
-        verify(redisTemplate).keys("rate_limit:*");
+        assertTrue(service.isAllowed("test:backoff", 9));
+        assertTrue(service.isAllowed("test:backoff", 1));
+        assertFalse(service.isAllowed("test:backoff", 5)); // the fallback limits as well
+
+        verify(primaryBackend, times(1)).getRateLimiter(anyString(), any(RateLimitConfig.class));
     }
 
     @Test
     void testRedisBackendHandlesExceptionsGracefully() {
         // Mock Redis operations to throw exceptions
-        when(redisTemplate.keys(anyString())).thenThrow(new DataAccessException("Connection error") {});
+        when(redisTemplate.scan(any())).thenThrow(new DataAccessException("Connection error") {});
         when(redisTemplate.delete(ArgumentMatchers.<String>anyCollection()))
             .thenThrow(new DataAccessException("Connection error") {});
         

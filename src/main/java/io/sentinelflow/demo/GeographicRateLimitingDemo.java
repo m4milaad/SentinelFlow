@@ -21,7 +21,7 @@ import java.util.Map;
  * and demonstrates the functionality when the application starts.
  */
 @Component
-@ConditionalOnProperty(name = "ratelimiter.geographic.enabled", havingValue = "true")
+@ConditionalOnProperty(name = {"ratelimiter.geographic.enabled", "ratelimiter.geographic.demo-rules"}, havingValue = "true")
 public class GeographicRateLimitingDemo {
     private static final Logger logger = LoggerFactory.getLogger(GeographicRateLimitingDemo.class);
 
