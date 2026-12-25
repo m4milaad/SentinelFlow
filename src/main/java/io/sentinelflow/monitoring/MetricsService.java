@@ -31,7 +31,7 @@ public class MetricsService {
     private ScheduledExecutorService healthCheckExecutor;
     private RedisConnectionFactory redisConnectionFactory;
 
-    private static class KeyMetricsData {
+    private static final class KeyMetricsData {
         final AtomicLong allowedRequests = new AtomicLong(0);
         final AtomicLong deniedRequests = new AtomicLong(0);
         final AtomicLong bucketCreations = new AtomicLong(0);

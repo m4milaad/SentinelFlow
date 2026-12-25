@@ -5,6 +5,7 @@ import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
 
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -18,7 +19,7 @@ import java.util.concurrent.atomic.AtomicLong;
 @Component
 public class InMemoryRateLimiterBackend implements RateLimiterBackend {
     
-    private final ConcurrentHashMap<String, BucketHolder> buckets;
+    private final ConcurrentMap<String, BucketHolder> buckets;
     private final ScheduledExecutorService cleanupExecutor;
     private final long defaultCleanupIntervalMs;
     private final AtomicLong cleanupCounter = new AtomicLong(0);
@@ -148,7 +149,7 @@ public class InMemoryRateLimiterBackend implements RateLimiterBackend {
     }
     
     private void startCleanupTask() {
-        ConcurrentHashMap<String, BucketHolder> bucketsToClean = buckets;
+        ConcurrentMap<String, BucketHolder> bucketsToClean = buckets;
         AtomicLong cleanupCounterToUpdate = cleanupCounter;
         AtomicLong lastCleanupTimeToUpdate = lastCleanupTime;
         cleanupExecutor.scheduleWithFixedDelay(
@@ -172,7 +173,7 @@ public class InMemoryRateLimiterBackend implements RateLimiterBackend {
     }
 
     private static void cleanupExpiredBuckets(
-        ConcurrentHashMap<String, BucketHolder> buckets,
+        ConcurrentMap<String, BucketHolder> buckets,
         AtomicLong cleanupCounter,
         AtomicLong lastCleanupTime
     ) {

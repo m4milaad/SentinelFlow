@@ -63,7 +63,7 @@ Images are pushed to GitHub Container Registry with tags:
 ## Security Features
 
 - **Dependency Scanning**: Snyk when the `SNYK_TOKEN` secret is set, otherwise Trivy; OWASP Dependency Check (CVSS threshold of 7) in manual runs
-- **Container Scanning**: Trivy vulnerability scanner for Docker images
+- **Container Scanning**: Trivy vulnerability scanner for Docker images. An image is only published after it passed
 - **Code Analysis**: SpotBugs static analysis for potential security issues
 - **SARIF Integration**: Security results uploaded to GitHub Security tab
 

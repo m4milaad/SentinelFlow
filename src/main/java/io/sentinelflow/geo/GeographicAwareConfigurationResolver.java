@@ -10,6 +10,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 
 /**
  * Geographic-aware configuration resolver that extends the standard ConfigurationResolver.
@@ -26,7 +27,7 @@ public class GeographicAwareConfigurationResolver extends ConfigurationResolver 
     private static final ThreadLocal<GeoLocation> GEOGRAPHIC_CONTEXT = new ThreadLocal<>();
     
     // Cache for geographic-aware configurations
-    private final ConcurrentHashMap<String, RateLimitConfig> geoConfigCache = new ConcurrentHashMap<>();
+    private final ConcurrentMap<String, RateLimitConfig> geoConfigCache = new ConcurrentHashMap<>();
 
     @Autowired
     public GeographicAwareConfigurationResolver(RateLimiterConfiguration configuration,

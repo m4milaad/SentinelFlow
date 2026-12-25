@@ -41,7 +41,7 @@ public class GeoLocationService {
     public GeoLocation detectLocation(String sourceIP, Map<String, String> headers) {
         if (sourceIP == null || sourceIP.trim().isEmpty()) {
             logger.debug("No source IP provided for geolocation");
-            return createUnknownLocation("NO_IP_PROVIDED");
+            return createUnknownLocation();
         }
 
         String cacheKey = createCacheKey(sourceIP, headers);
@@ -86,7 +86,7 @@ public class GeoLocationService {
 
         // 4. Default to unknown
         logger.debug("Could not determine geographic location for IP: {}", sourceIP);
-        return createUnknownLocation("NO_DETECTION_METHOD_SUCCEEDED");
+        return createUnknownLocation();
     }
 
     /**
@@ -115,7 +115,9 @@ public class GeoLocationService {
      * Check if an IP address is a local/private address.
      */
     private boolean isLocalIP(String ip) {
-        if (ip == null) return false;
+        if (ip == null) {
+            return false;
+        }
         
         // IPv4 private ranges
         if (ip.startsWith("127.") ||           // Loopback
@@ -126,11 +128,7 @@ public class GeoLocationService {
         }
         
         // IPv6 loopback and local
-        if (ip.equals("::1") || ip.startsWith("fc") || ip.startsWith("fd")) {
-            return true;
-        }
-        
-        return false;
+        return "::1".equals(ip) || ip.startsWith("fc") || ip.startsWith("fd");
     }
 
     /**
@@ -158,7 +156,7 @@ public class GeoLocationService {
     /**
      * Create an unknown location result.
      */
-    private GeoLocation createUnknownLocation(String reason) {
+    private GeoLocation createUnknownLocation() {
         return GeoLocation.builder()
                 .countryCode("UNKNOWN")
                 .countryName("Unknown")

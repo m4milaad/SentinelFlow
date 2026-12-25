@@ -48,7 +48,7 @@ public class ReportService {
         try {
             ZoneId.of(timeZone);
         } catch (DateTimeException e) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "Unknown time zone " + timeZone);
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Unknown time zone " + timeZone, e);
         }
         ReportSchedule schedule = new ReportSchedule(UUID.randomUUID().toString(), name, frequency, hour, timeZone, null)
             .after(Instant.now());

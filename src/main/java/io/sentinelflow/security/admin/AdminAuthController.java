@@ -24,6 +24,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -92,11 +93,14 @@ public class AdminAuthController {
         @SuppressWarnings("unchecked")
         List<String> roles = (List<String>) jwt.getClaim("roles");
 
+        String issuer = jwt.getClaimAsString("iss");
+        Instant expiresAt = jwt.getExpiresAt();
+
         return ResponseEntity.ok(Map.of(
             "username", jwt.getSubject(),
             "roles", roles != null ? roles : List.of(),
-            "issuer", jwt.getClaimAsString("iss") != null ? jwt.getClaimAsString("iss") : "",
-            "expiresAt", jwt.getExpiresAt() != null ? jwt.getExpiresAt().toString() : ""
+            "issuer", issuer != null ? issuer : "",
+            "expiresAt", expiresAt != null ? expiresAt.toString() : ""
         ));
     }
 

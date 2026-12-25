@@ -63,7 +63,7 @@ public class CDNHeaderParser {
      */
     public GeoLocation parseCloudFlareHeaders(Map<String, String> headers) {
         String countryCode = getHeader(headers, "CF-IPCountry");
-        if (countryCode == null || countryCode.equals("XX")) {
+        if (countryCode == null || "XX".equals(countryCode)) {
             return null;
         }
 
@@ -83,7 +83,7 @@ public class CDNHeaderParser {
      */
     public GeoLocation parseAWSHeaders(Map<String, String> headers) {
         String countryCode = getHeader(headers, "CloudFront-Viewer-Country");
-        if (countryCode == null || countryCode.equals("XX")) {
+        if (countryCode == null || "XX".equals(countryCode)) {
             return null;
         }
 
@@ -106,7 +106,7 @@ public class CDNHeaderParser {
             countryCode = getHeader(headers, "X-Country-Code");
         }
         
-        if (countryCode == null || countryCode.equals("XX")) {
+        if (countryCode == null || "XX".equals(countryCode)) {
             return null;
         }
 
@@ -130,7 +130,7 @@ public class CDNHeaderParser {
             countryCode = getHeader(headers, "X-GeoIP-Country");
         }
         
-        if (countryCode == null || countryCode.equals("XX")) {
+        if (countryCode == null || "XX".equals(countryCode)) {
             return null;
         }
 
@@ -191,12 +191,8 @@ public class CDNHeaderParser {
         }
 
         // Check for generic headers
-        if (getHeader(headers, "X-Country-Code") != null || 
+        return getHeader(headers, "X-Country-Code") != null ||
             getHeader(headers, "X-Country") != null ||
-            getHeader(headers, "X-GeoIP-Country") != null) {
-            return true;
-        }
-
-        return false;
+            getHeader(headers, "X-GeoIP-Country") != null;
     }
 }

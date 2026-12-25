@@ -5,7 +5,7 @@ import java.util.List;
 /**
  * Traffic pattern analysis for a key
  */
-public class TrafficPattern {
+public final class TrafficPattern {
     
     private String key;
     private SeasonalityInfo seasonality;
@@ -80,7 +80,7 @@ public class TrafficPattern {
         }
         
         public Builder predictedNext24h(List<TrafficPrediction> predictedNext24h) {
-            this.predictedNext24h = predictedNext24h;
+            this.predictedNext24h = List.copyOf(predictedNext24h);
             return this;
         }
         

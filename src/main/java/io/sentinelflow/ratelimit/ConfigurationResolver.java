@@ -9,6 +9,7 @@ import java.util.Comparator;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 
 /**
  * Service responsible for resolving rate limit configuration for specific keys.
@@ -24,7 +25,7 @@ public class ConfigurationResolver {
     // Cache for resolved configurations to avoid repeated pattern matching
     private static final int MAX_CACHE_SIZE = 10_000;
     // Replaced when limits change, so a request that still read the old ones cannot cache them
-    private volatile ConcurrentHashMap<String, RateLimitConfig> configCache = new ConcurrentHashMap<>();
+    private volatile ConcurrentMap<String, RateLimitConfig> configCache = new ConcurrentHashMap<>();
     
     @Autowired
     public ConfigurationResolver(RateLimiterConfiguration configuration) {
@@ -58,7 +59,7 @@ public class ConfigurationResolver {
         }
         
         // 2. Check cache
-        ConcurrentHashMap<String, RateLimitConfig> cache = configCache;
+        ConcurrentMap<String, RateLimitConfig> cache = configCache;
         RateLimitConfig cached = cache.get(key);
         if (cached != null) {
             return cached;

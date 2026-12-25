@@ -27,6 +27,10 @@ public record LoadTestSettings(
     RateLimitAlgorithm algorithm,
     @Size(max = 20) Map<String, String> headers) {
 
+    public LoadTestSettings {
+        headers = headers == null ? null : Map.copyOf(headers);
+    }
+
     public enum Pattern {
         STEADY, RAMP, STEPS, SPIKE, BURST;
 

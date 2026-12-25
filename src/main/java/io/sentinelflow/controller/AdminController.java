@@ -55,7 +55,7 @@ public class AdminController {
     @PreAuthorize("hasRole('VIEWER')")
     @Operation(summary = "Get rate limit configuration for a specific key",
                description = "Retrieves the current rate limiting configuration for the specified key")
-    @ApiResponses(value = {
+    @ApiResponses({
         @ApiResponse(responseCode = "200", 
                     description = "Configuration found",
                     content = @Content(mediaType = "application/json",
@@ -89,7 +89,7 @@ public class AdminController {
     @PreAuthorize("hasRole('OPERATOR')")
     @Operation(summary = "Update rate limit configuration for a specific key",
                description = "Sets new rate limiting configuration for the specified key")
-    @ApiResponses(value = {
+    @ApiResponses({
         @ApiResponse(responseCode = "200", 
                     description = "Configuration updated successfully",
                     content = @Content(mediaType = "application/json",
@@ -133,7 +133,7 @@ public class AdminController {
     @PreAuthorize("hasRole('OPERATOR')")
     @Operation(summary = "Remove rate limit configuration for a specific key",
                description = "Removes custom rate limiting configuration for the specified key, reverting to default settings")
-    @ApiResponses(value = {
+    @ApiResponses({
         @ApiResponse(responseCode = "200", 
                     description = "Configuration removed successfully"),
         @ApiResponse(responseCode = "404", 

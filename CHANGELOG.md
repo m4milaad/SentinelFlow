@@ -26,6 +26,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Limits can be imported from and exported to CSV, or added from a template.
 - Limits and schedules changed while the server runs are saved in Redis: they survive a restart and reach every instance within 5 seconds. Saved limits win over `application.properties`.
 
+### Fixed in the pipeline
+- Docker images are scanned before they are published. The scan failed before because of capital letters in the image name.
+- The stress test really runs. A fixed setting in `pom.xml` replaced it with the basic load test.
+- The performance baseline contains the measured numbers instead of fixed ones.
+- SpotBugs and PMD pass again. Exceptions are listed with their reason in `spotbugs-exclude.xml` and `pmd-ruleset.xml`.
+
 ### Added
 - Limits are shared between instances through Redis for all five algorithms. When Redis fails, each instance limits in its own memory and goes back to Redis once it recovers.
 - Login page in the dashboard. Limit of 10 admin logins per minute and address.

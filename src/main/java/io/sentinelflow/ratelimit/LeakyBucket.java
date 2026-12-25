@@ -177,7 +177,7 @@ public class LeakyBucket implements RateLimiter {
         long timeSinceLastLeak = currentTime - lastLeak;
         
         // Calculate how many tokens we can process based on elapsed time
-        double tokensToProcess = (timeSinceLastLeak / 1000.0) * leakRatePerSecond;
+        double tokensToProcess = timeSinceLastLeak / 1000.0 * leakRatePerSecond;
         
         if (tokensToProcess >= 1.0) {
             int tokensProcessed = 0;

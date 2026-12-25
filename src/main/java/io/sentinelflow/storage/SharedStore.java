@@ -11,7 +11,11 @@ import java.util.Map;
  */
 public interface SharedStore {
 
-    record Increment(String hash, Map<String, Long> amounts, Duration timeToLive) {}
+    record Increment(String hash, Map<String, Long> amounts, Duration timeToLive) {
+        public Increment {
+            amounts = Map.copyOf(amounts);
+        }
+    }
 
     Map<String, String> entries(String hash);
 

@@ -6,7 +6,7 @@ import java.util.Objects;
  * Represents geographic location information for rate limiting decisions.
  * Contains country, region, city, and compliance zone information.
  */
-public class GeoLocation {
+public final class GeoLocation {
     private final String countryCode;      // ISO 3166-1 alpha-2 country code (e.g., "US", "DE", "CN")
     private final String countryName;      // Full country name (e.g., "United States", "Germany", "China")
     private final String region;           // Geographic region (e.g., "NA", "EU", "APAC")
@@ -65,8 +65,12 @@ public class GeoLocation {
 
     @Override
     public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null || getClass() != o.getClass()) return false;
+        if (this == o) {
+            return true;
+        }
+        if (o == null || getClass() != o.getClass()) {
+            return false;
+        }
         GeoLocation that = (GeoLocation) o;
         return isVpnOrProxy == that.isVpnOrProxy &&
                 Objects.equals(countryCode, that.countryCode) &&

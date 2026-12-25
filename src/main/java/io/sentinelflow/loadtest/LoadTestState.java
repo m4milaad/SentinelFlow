@@ -8,6 +8,10 @@ public record LoadTestState(String id, LoadTestSettings settings, Status status,
                             long allowed, long rejected, long failed, String lastError, Latency latency,
                             List<Second> perSecond) {
 
+    public LoadTestState {
+        perSecond = List.copyOf(perSecond);
+    }
+
     public enum Status { RUNNING, FINISHED, STOPPED }
 
     /** Milliseconds, of the answered requests. */

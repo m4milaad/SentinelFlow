@@ -1,6 +1,5 @@
 package io.sentinelflow.schedule;
 
-import io.sentinelflow.ratelimit.ConfigurationResolver;
 import io.sentinelflow.ratelimit.RateLimitAlgorithm;
 import io.sentinelflow.ratelimit.RateLimitConfig;
 import io.sentinelflow.storage.SharedStore;
@@ -22,11 +21,11 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
-import java.util.stream.Collectors;
 
 /**
  * Service for managing scheduled rate limit configurations.
@@ -384,7 +383,7 @@ public class ScheduleManagerService {
         }
         
         RateLimitAlgorithm algo = algorithm != null 
-            ? RateLimitAlgorithm.valueOf(algorithm.toUpperCase())
+            ? RateLimitAlgorithm.valueOf(algorithm.toUpperCase(Locale.ROOT))
             : RateLimitAlgorithm.TOKEN_BUCKET;
             
         return new RateLimitConfig(capacity, refillRate, 60000, algo);

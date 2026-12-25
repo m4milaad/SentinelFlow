@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 
 import jakarta.annotation.PreDestroy;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -21,7 +22,7 @@ public class RateLimiterService {
 
     private final ConfigurationResolver configurationResolver;
     private final long cleanupIntervalMs;
-    private final ConcurrentHashMap<String, BucketHolder> buckets;
+    private final ConcurrentMap<String, BucketHolder> buckets;
     private final ScheduledExecutorService cleanupExecutor;
     private final MetricsService metricsService;
     private SentinelFlowService distributedService;

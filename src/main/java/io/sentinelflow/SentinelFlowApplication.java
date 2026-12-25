@@ -6,6 +6,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 
 @SpringBootApplication
 @EnableScheduling
+@SuppressWarnings("PMD.UseUtilityClass") // Spring makes an instance of it
 public class SentinelFlowApplication {
 
     public static void main(String[] args) {

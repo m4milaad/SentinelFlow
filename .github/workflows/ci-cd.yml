@@ -337,32 +337,39 @@ jobs:
         
     - name: Run basic load test
       run: |
+        set -o pipefail
         ./mvnw gatling:test -Dgatling.simulationClass=io.sentinelflow.loadtest.BasicLoadTest \
           -Dload.test.duration=30 -Dload.test.maxUsers=25 \
-          -Dload.test.responseTime.threshold=1000 -Dload.test.successRate.threshold=90.0
+          -Dload.test.responseTime.threshold=1000 -Dload.test.successRate.threshold=90.0 \
+          | tee basic-load-test.log
         
-    - name: Run stress test (on main branch only)
-      if: github.ref == 'refs/heads/main'
+    - name: Run stress test
       run: |
         ./mvnw gatling:test -Dgatling.simulationClass=io.sentinelflow.loadtest.StressTest \
           -Dstress.test.duration=60 -Dstress.test.maxUsers=50
         
     - name: Store performance baseline
       run: |
-        curl -f -X POST http://localhost:8080/api/performance/baseline \
+        # Gatling's summary: "> mean response time (ms) |  total |  OK |  KO"
+        result() {
+          awk -F'|' -v name="$1" -v column="$2" 'index($1, "> " name) == 1 { value = $column }
+            END { gsub(/[ ,]/, "", value); print value }' basic-load-test.log
+        }
+        jq -n \
+          --argjson average "$(result 'mean response time' 2)" \
+          --argjson max "$(result 'max response time' 2)" \
+          --argjson throughput "$(result 'mean throughput' 2)" \
+          --argjson total "$(result 'request count' 2)" \
+          --argjson ok "$(result 'request count' 3)" \
+          --arg timestamp "$(date -u +%Y-%m-%dT%H:%M:%S)" \
+          '{testName: "CI-BasicLoadTest", averageResponseTime: $average, maxResponseTime: $max,
+            throughputPerSecond: $throughput, successRate: ($ok / $total * 100), timestamp: $timestamp,
+            commitHash: env.GITHUB_SHA, buildNumber: env.GITHUB_RUN_NUMBER, environment: "CI"}' \
+          | tee baseline.json
+        curl -sS --fail-with-body -X POST http://localhost:8080/api/performance/baseline \
           -H "Authorization: Bearer $LOAD_TEST_ADMIN_TOKEN" \
           -H "Content-Type: application/json" \
-          -d '{
-            "testName": "CI-BasicLoadTest",
-            "averageResponseTime": 100.0,
-            "maxResponseTime": 500.0,
-            "throughputPerSecond": 500.0,
-            "successRate": 95.0,
-            "commitHash": "${{ github.sha }}",
-            "buildNumber": "${{ github.run_number }}",
-            "environment": "CI"
-          }'
-      continue-on-error: true
+          -d @baseline.json
         
     - name: Stop application
       run: |
@@ -427,8 +434,35 @@ jobs:
           type=semver,pattern={{version}}
           type=semver,pattern={{major}}.{{minor}}
           
+    # Nothing is published before the scan has passed.
+    # shortcut: only the amd64 image is scanned, the arm64 one has the same JAR and Alpine packages.
+    - name: Build image for the scan
+      uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a # v7.3.0
+      with:
+        context: .
+        load: true
+        tags: sentinelflow:scan
+        cache-from: type=gha
+        cache-to: type=gha,mode=max
+
+    - name: Run Trivy vulnerability scanner
+      uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+      with:
+        image-ref: sentinelflow:scan
+        format: 'sarif'
+        output: 'trivy-results.sarif'
+        scanners: 'vuln'
+        severity: 'UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL'
+        ignore-unfixed: true
+        exit-code: '1'
+
+    - name: Upload Trivy scan results
+      uses: github/codeql-action/upload-sarif@e4fba868fa4b1b91e1fdab776edc8cfbe6e9fb81 # v4
+      if: always() && hashFiles('trivy-results.sarif') != ''
+      with:
+        sarif_file: 'trivy-results.sarif'
+
     - name: Build and push Docker image
-      id: build
       uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a # v7.3.0
       with:
         context: .
@@ -438,23 +472,6 @@ jobs:
         labels: ${{ steps.meta.outputs.labels }}
         cache-from: type=gha
         cache-to: type=gha,mode=max
-        
-    - name: Run Trivy vulnerability scanner
-      uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-      with:
-        image-ref: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.build.outputs.digest }}
-        format: 'sarif'
-        output: 'trivy-results.sarif'
-        scanners: 'vuln'
-        severity: 'UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL'
-        ignore-unfixed: true
-        exit-code: '1'
-        
-    - name: Upload Trivy scan results
-      uses: github/codeql-action/upload-sarif@e4fba868fa4b1b91e1fdab776edc8cfbe6e9fb81 # v4
-      if: always()
-      with:
-        sarif_file: 'trivy-results.sarif'
 
   quality-gate:
     name: Quality Gate

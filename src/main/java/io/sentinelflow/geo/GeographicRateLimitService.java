@@ -149,17 +149,14 @@ public class GeographicRateLimitService {
      * Merge two header maps, with priority given to the first map.
      */
     private Map<String, String> mergeHeaders(Map<String, String> primary, Map<String, String> secondary) {
-        if (primary == null && secondary == null) {
-            return null;
-        }
         if (primary == null) {
-            return secondary;
+            return secondary != null ? secondary : Map.of();
         }
         if (secondary == null) {
             return primary;
         }
         
-        java.util.Map<String, String> merged = new java.util.HashMap<>(secondary);
+        Map<String, String> merged = new java.util.HashMap<>(secondary);
         merged.putAll(primary); // Primary headers override secondary
         return merged;
     }

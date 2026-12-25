@@ -53,18 +53,18 @@ public class BenchmarkController {
     @PostMapping("/run")
     @Operation(summary = "Run performance benchmark",
                description = "Executes a performance benchmark with configurable load parameters to measure rate limiter throughput and latency")
-    @ApiResponses(value = {
+    @ApiResponses({
         @ApiResponse(responseCode = "200", 
                     description = "Benchmark completed successfully",
                     content = @Content(mediaType = "application/json",
                                      schema = @Schema(implementation = BenchmarkResponse.class),
-                                     examples = @ExampleObject(value = "{\"totalRequests\":1000,\"successCount\":850,\"errorCount\":0,\"durationSeconds\":10.5,\"throughputPerSecond\":95.2,\"successRate\":85.0,\"concurrentThreads\":10,\"requestsPerThread\":100}"))),
+                                     examples = @ExampleObject("{\"totalRequests\":1000,\"successCount\":850,\"errorCount\":0,\"durationSeconds\":10.5,\"throughputPerSecond\":95.2,\"successRate\":85.0,\"concurrentThreads\":10,\"requestsPerThread\":100}"))),
         @ApiResponse(responseCode = "400", 
                     description = "Benchmark configuration invalid or benchmark failed")
     })
     public ResponseEntity<BenchmarkResponse> runBenchmark(
             @Parameter(description = "Benchmark configuration parameters", required = true,
-                      content = @Content(examples = @ExampleObject(value = "{\"concurrentThreads\":10,\"requestsPerThread\":100,\"durationSeconds\":30,\"keyPrefix\":\"benchmark\",\"tokensPerRequest\":1,\"delayBetweenRequestsMs\":0}")))
+                      content = @Content(examples = @ExampleObject("{\"concurrentThreads\":10,\"requestsPerThread\":100,\"durationSeconds\":30,\"keyPrefix\":\"benchmark\",\"tokensPerRequest\":1,\"delayBetweenRequestsMs\":0}")))
             @Valid @RequestBody BenchmarkRequest request) {
         long startTime = System.nanoTime();
         
@@ -158,11 +158,9 @@ public class BenchmarkController {
                 boolean allowed = rateLimiterService.isAllowed(key, tokensPerRequest);
                 totalRequests.incrementAndGet();
                 
+                // A refused request is not an error
                 if (allowed) {
                     successCount.incrementAndGet();
-                } else {
-                    // Rate limited, but not an error
-                    // Don't increment error count for legitimate rate limiting
                 }
                 
                 // Optional delay between requests

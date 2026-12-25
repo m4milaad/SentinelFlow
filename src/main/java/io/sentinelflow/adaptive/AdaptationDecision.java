@@ -6,7 +6,7 @@ import java.util.Map;
 /**
  * Decision on whether and how to adapt rate limits for a key
  */
-public class AdaptationDecision {
+public final class AdaptationDecision {
     
     private boolean shouldAdapt;
     private int recommendedCapacity;
@@ -80,7 +80,7 @@ public class AdaptationDecision {
         }
         
         public Builder reasoning(Map<String, String> reasoning) {
-            this.reasoning = reasoning;
+            this.reasoning = Map.copyOf(reasoning);
             return this;
         }
         
