@@ -1,0 +1,11 @@
+# Snyk (https://snyk.io) policy file. An expired exception fails the build again.
+version: v1.25.0
+ignore:
+  SNYK-JAVA-JAKARTAVALIDATION-20936881:
+    - '*':
+        reason: >-
+          Affects only Java before 24, which still has a Security Manager. This server runs on Java 25.
+          The only fixed version is the milestone 4.0.0-M1.
+        created: 2026-12-25T00:00:00.000Z
+        expires: 2027-03-25T00:00:00.000Z
+patch: {}
