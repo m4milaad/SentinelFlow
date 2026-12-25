@@ -4,6 +4,9 @@ import io.sentinelflow.models.MetricsResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.event.ContextClosedEvent;
+import org.springframework.context.event.EventListener;
+import org.springframework.data.redis.connection.RedisConnection;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.stereotype.Service;
 
@@ -55,12 +58,21 @@ public class MetricsService {
         
         // Check Redis health every 30 seconds
         healthCheckExecutor.scheduleWithFixedDelay(this::checkRedisHealth, 0, 30, TimeUnit.SECONDS);
+        healthCheckExecutor.scheduleWithFixedDelay(this::forgetIdleKeys, 1, 1, TimeUnit.MINUTES);
+    }
+
+    /** Keys come from callers, so per-key numbers must not pile up forever. Totals are kept. */
+    private void forgetIdleKeys() {
+        long cutoff = System.currentTimeMillis() - TimeUnit.HOURS.toMillis(1);
+        keyMetrics.values().removeIf(data -> data.lastAccessTime < cutoff);
     }
 
     private void checkRedisHealth() {
         if (redisConnectionFactory != null) {
             try {
-                redisConnectionFactory.getConnection().ping();
+                try (RedisConnection connection = redisConnectionFactory.getConnection()) {
+                    connection.ping();
+                }
                 if (!redisConnected) {
                     logger.info("Redis connection restored");
                 }
@@ -76,6 +88,8 @@ public class MetricsService {
         }
     }
 
+    // Stop on context close already: Redis is shut down before @PreDestroy runs, and polling it then logs an error
+    @EventListener(ContextClosedEvent.class)
     @PreDestroy
     public void shutdown() {
         if (healthCheckExecutor != null) {

@@ -14,6 +14,7 @@ This guide explains how to run the SentinelFlow application using Docker.
 Start the entire stack (application + Redis):
 
 ```bash
+cp .env.example .env   # then fill in API_KEYS and ADMIN_PASSWORD
 docker compose up
 ```
 
@@ -66,6 +67,12 @@ SPRING_PROFILES_ACTIVE=docker         # Use Docker profile
 SERVER_SHUTDOWN=graceful              # Enable graceful shutdown
 SPRING_LIFECYCLE_TIMEOUT_PER_SHUTDOWN_PHASE=30s
 
+# Security
+API_KEYS=key-a,key-b                  # Keys that clients may use (required)
+ADMIN_USERNAME=admin                  # Login for the dashboard and management API
+ADMIN_PASSWORD=...                    # Generated and logged once if empty
+ADMIN_JWT_SIGNING_KEY=...             # At least 32 bytes; the same on every instance
+
 # Rate Limiter Configuration
 RATELIMITER_CAPACITY=10               # Default bucket capacity
 RATELIMITER_REFILLRATE=2              # Default refill rate
@@ -86,14 +93,7 @@ The application includes built-in health checks:
 curl http://localhost:8080/actuator/health
 
 # Expected response:
-{
-  "status": "UP",
-  "components": {
-    "redis": {"status": "UP", "details": {"version": "7.4.5"}},
-    "diskSpace": {"status": "UP"},
-    "ping": {"status": "UP"}
-  }
-}
+{"groups":["liveness","readiness"],"status":"UP"}
 ```
 
 ## Testing the Application
@@ -104,7 +104,7 @@ curl http://localhost:8080/actuator/health
 # Test rate limiting
 curl -X POST http://localhost:8080/api/ratelimit/check \
   -H "Content-Type: application/json" \
-  -d '{"key":"user123","tokens":1}'
+  -d '{"key":"user123", "apiKey": "your-api-key","tokens":1}'
 
 # Expected response:
 {"key":"user123","tokensRequested":1,"allowed":true}
@@ -113,8 +113,8 @@ curl -X POST http://localhost:8080/api/ratelimit/check \
 ### Metrics Endpoint
 
 ```bash
-# Get application metrics
-curl http://localhost:8080/metrics
+# Get application metrics ($TOKEN: see docs/API.md, Admin Authentication)
+curl -H "Authorization: Bearer $TOKEN" http://localhost:8080/metrics
 
 # Expected response:
 {
@@ -131,8 +131,8 @@ curl http://localhost:8080/metrics
 
 The Dockerfile uses a multi-stage build:
 
-1. **Build Stage**: Uses `eclipse-temurin:21-jdk` to compile the application
-2. **Runtime Stage**: Uses a pinned `eclipse-temurin:21-jre-alpine` image for a smaller image and reduced OS-package attack surface
+1. **Build Stage**: Uses `eclipse-temurin:25-jdk` to compile the application
+2. **Runtime Stage**: Uses a pinned `eclipse-temurin:25-jre-alpine` image for a smaller image and reduced OS-package attack surface
 
 ### Security Features
 

@@ -1,14 +1,20 @@
-import { useState, useEffect } from "react";
-import { Calendar, Clock, Plus, Power, PowerOff, Trash2, Edit, AlertCircle } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
+import { useEffect, useState } from "react";
+import { Pause, Pencil, Play, Plus, Siren, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { rateLimiterApi, ScheduleResponse } from "@/services/rateLimiterApi";
-import { ScheduleType } from "@/types/scheduling";
-import { ScheduleForm } from "@/components/scheduling/ScheduleForm";
+import { PageHeader } from "@/components/layout/PageHeader";
 import { EmergencyScheduleForm } from "@/components/scheduling/EmergencyScheduleForm";
-import { ScheduleStats } from "@/components/scheduling/ScheduleStats";
+import { ScheduleForm } from "@/components/scheduling/ScheduleForm";
+import { Section } from "@/components/Section";
+import { StatCard } from "@/components/StatCard";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { rateLimiterApi, type ScheduleResponse } from "@/services/rateLimiterApi";
+
+const status = (schedule: ScheduleResponse) =>
+  !schedule.enabled ? "Paused" : schedule.active ? "In force" : "Waiting";
+
+const dateTime = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 const Scheduling = () => {
   const [loading, setLoading] = useState(true);
@@ -24,7 +30,7 @@ const Scheduling = () => {
       setLoading(false);
     } catch (error) {
       console.error('Failed to load schedules:', error);
-      toast.error('Failed to load schedules from backend');
+      toast.error('The schedules could not be loaded');
       setLoading(false);
     }
   };
@@ -44,17 +50,17 @@ const Scheduling = () => {
   };
 
   const handleDeleteSchedule = async (name: string) => {
-    if (!confirm(`Are you sure you want to delete schedule "${name}"?`)) {
+    if (!confirm(`Delete the schedule ${name}? Its limits stop applying right away.`)) {
       return;
     }
 
     try {
       await rateLimiterApi.deleteSchedule(name);
-      toast.success(`Schedule "${name}" deleted successfully`);
+      toast.success(`${name} deleted`);
       loadSchedules();
     } catch (error) {
       console.error('Failed to delete schedule:', error);
-      toast.error('Failed to delete schedule');
+      toast.error('The schedule was not deleted');
     }
   };
 
@@ -62,199 +68,123 @@ const Scheduling = () => {
     try {
       if (schedule.enabled) {
         await rateLimiterApi.deactivateSchedule(schedule.name);
-        toast.success(`Schedule "${schedule.name}" deactivated`);
+        toast.success(`${schedule.name} paused`);
       } else {
         await rateLimiterApi.activateSchedule(schedule.name);
-        toast.success(`Schedule "${schedule.name}" activated`);
+        toast.success(`${schedule.name} resumed`);
       }
       loadSchedules();
     } catch (error) {
       console.error('Failed to toggle schedule:', error);
-      toast.error('Failed to toggle schedule');
+      toast.error('The schedule was not changed');
     }
   };
-
-  const getTypeIcon = (type: ScheduleType) => {
-    switch (type) {
-      case 'RECURRING':
-        return <Clock className="h-4 w-4" />;
-      case 'ONE_TIME':
-        return <Calendar className="h-4 w-4" />;
-      case 'EVENT_DRIVEN':
-        return <AlertCircle className="h-4 w-4" />;
-    }
-  };
-
-  const getTypeColor = (type: ScheduleType) => {
-    switch (type) {
-      case 'RECURRING':
-        return 'bg-blue-500/10 text-blue-500 border-blue-500/20';
-      case 'ONE_TIME':
-        return 'bg-purple-500/10 text-purple-500 border-purple-500/20';
-      case 'EVENT_DRIVEN':
-        return 'bg-orange-500/10 text-orange-500 border-orange-500/20';
-    }
-  };
-
-  const formatDateTime = (dateStr?: string) => {
-    if (!dateStr) return 'N/A';
-    return new Date(dateStr).toLocaleString();
-  };
-
-  const stats = {
-    totalSchedules: schedules.length,
-    activeSchedules: schedules.filter(s => s.active).length,
-    recurringSchedules: schedules.filter(s => s.type === 'RECURRING').length,
-    oneTimeSchedules: schedules.filter(s => s.type === 'ONE_TIME').length,
-    eventDrivenSchedules: schedules.filter(s => s.type === 'EVENT_DRIVEN').length,
-  };
-
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center h-full">
-        <div className="text-lg text-muted-foreground">Loading schedules...</div>
-      </div>
-    );
-  }
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight">Schedule Management</h1>
-          <p className="text-muted-foreground mt-1">
-            Time-based dynamic rate limiting with cron scheduling and timezone support
-          </p>
-        </div>
-        <div className="flex gap-2">
-          <Button onClick={() => setShowEmergencyDialog(true)} variant="destructive">
-            <AlertCircle className="mr-2 h-4 w-4" />
-            Emergency Limit
-          </Button>
-          <Button onClick={handleCreateSchedule}>
-            <Plus className="mr-2 h-4 w-4" />
-            Create Schedule
-          </Button>
-        </div>
+    <>
+      <PageHeader
+        title="Scheduling"
+        description="Limits that only apply at certain times. While a schedule is in force, it comes before the normal limits."
+        actions={
+          <>
+            <Button variant="outline" onClick={() => setShowEmergencyDialog(true)}>
+              <Siren className="text-denied" aria-hidden="true" />
+              Set emergency limit
+            </Button>
+            <Button onClick={handleCreateSchedule}>
+              <Plus aria-hidden="true" />
+              Add a schedule
+            </Button>
+          </>
+        }
+      />
+
+      <div className="grid gap-4 md:grid-cols-3">
+        {["In force", "Waiting", "Paused"].map((name) => (
+          <StatCard key={name} label={name} value={schedules.filter((s) => status(s) === name).length} />
+        ))}
       </div>
 
-      {/* Stats */}
-      <ScheduleStats stats={stats} />
-
-      {/* Schedule Cards */}
-      <div className="grid gap-4">
-        {schedules.length === 0 ? (
-          <Card>
-            <CardContent className="flex flex-col items-center justify-center py-12">
-              <Calendar className="h-12 w-12 text-muted-foreground mb-4" />
-              <p className="text-lg font-medium">No schedules configured</p>
-              <p className="text-sm text-muted-foreground mb-4">
-                Create your first schedule to start managing time-based rate limits
-              </p>
-              <Button onClick={handleCreateSchedule}>
-                <Plus className="mr-2 h-4 w-4" />
-                Create Schedule
-              </Button>
-            </CardContent>
-          </Card>
+      <Section title="Schedules">
+        {loading ? (
+          <p className="text-sm text-muted-foreground">Loading schedules</p>
+        ) : schedules.length === 0 ? (
+          <p className="max-w-[60ch] text-sm text-muted-foreground">
+            No schedules yet. Add one, for example to allow more requests during office hours.
+          </p>
         ) : (
-          schedules.map((schedule) => (
-            <Card key={schedule.name} className={schedule.active ? 'border-primary' : ''}>
-              <CardHeader>
-                <div className="flex items-start justify-between">
-                  <div className="space-y-1 flex-1">
-                    <div className="flex items-center gap-2">
-                      <CardTitle className="text-xl">{schedule.name}</CardTitle>
-                      {schedule.active && (
-                        <Badge variant="default" className="bg-green-500">
-                          Active
-                        </Badge>
-                      )}
-                      {!schedule.enabled && (
-                        <Badge variant="secondary">Disabled</Badge>
-                      )}
-                    </div>
-                    <CardDescription>Pattern: {schedule.keyPattern}</CardDescription>
-                  </div>
-                  <div className="flex gap-2">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Schedule</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead className="hidden md:table-cell">When</TableHead>
+                <TableHead className="hidden text-right lg:table-cell">Priority</TableHead>
+                <TableHead>
+                  <span className="sr-only">Actions</span>
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {schedules.map((schedule) => (
+                <TableRow key={schedule.name}>
+                  <TableCell className="break-all">
+                    <span className="block font-medium">{schedule.name}</span>
+                    <span className="text-sm text-muted-foreground">for {schedule.keyPattern}</span>
+                  </TableCell>
+                  <TableCell>
+                    <Badge variant={status(schedule) === "In force" ? "default" : "secondary"}>{status(schedule)}</Badge>
+                  </TableCell>
+                  <TableCell className="hidden text-sm md:table-cell">
+                    {schedule.cronExpression ? (
+                      <>
+                        <code>{schedule.cronExpression}</code>
+                        <span className="block text-muted-foreground">{schedule.timezone}</span>
+                      </>
+                    ) : (
+                      schedule.startTime &&
+                      schedule.endTime && (
+                        <>
+                          {dateTime(schedule.startTime)}
+                          <span className="block text-muted-foreground">until {dateTime(schedule.endTime)}</span>
+                        </>
+                      )
+                    )}
+                  </TableCell>
+                  <TableCell className="hidden text-right lg:table-cell">{schedule.priority}</TableCell>
+                  <TableCell className="whitespace-nowrap py-1 text-right">
                     <Button
-                      size="sm"
                       variant="ghost"
+                      size="icon"
+                      aria-label={`${schedule.enabled ? "Pause" : "Resume"} ${schedule.name}`}
                       onClick={() => handleToggleSchedule(schedule)}
                     >
-                      {schedule.enabled ? (
-                        <PowerOff className="h-4 w-4" />
-                      ) : (
-                        <Power className="h-4 w-4" />
-                      )}
+                      {schedule.enabled ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
                     </Button>
                     <Button
-                      size="sm"
                       variant="ghost"
+                      size="icon"
+                      aria-label={`Edit ${schedule.name}`}
                       onClick={() => handleEditSchedule(schedule)}
                     >
-                      <Edit className="h-4 w-4" />
+                      <Pencil aria-hidden="true" />
                     </Button>
                     <Button
-                      size="sm"
                       variant="ghost"
+                      size="icon"
+                      aria-label={`Delete ${schedule.name}`}
                       onClick={() => handleDeleteSchedule(schedule.name)}
                     >
-                      <Trash2 className="h-4 w-4 text-destructive" />
+                      <Trash2 aria-hidden="true" />
                     </Button>
-                  </div>
-                </div>
-              </CardHeader>
-              <CardContent>
-                <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-                  <div>
-                    <div className="text-sm font-medium mb-1">Type</div>
-                    <Badge variant="outline" className={getTypeColor(schedule.type)}>
-                      <span className="mr-1">{getTypeIcon(schedule.type)}</span>
-                      {schedule.type.replace('_', ' ')}
-                    </Badge>
-                  </div>
-                  <div>
-                    <div className="text-sm font-medium mb-1">Priority</div>
-                    <div className="text-sm text-muted-foreground">{schedule.priority}</div>
-                  </div>
-                  <div>
-                    <div className="text-sm font-medium mb-1">Timezone</div>
-                    <div className="text-sm text-muted-foreground">{schedule.timezone}</div>
-                  </div>
-                  {schedule.cronExpression && (
-                    <div>
-                      <div className="text-sm font-medium mb-1">Cron Expression</div>
-                      <div className="text-sm text-muted-foreground font-mono">
-                        {schedule.cronExpression}
-                      </div>
-                    </div>
-                  )}
-                  {schedule.startTime && (
-                    <div>
-                      <div className="text-sm font-medium mb-1">Start Time</div>
-                      <div className="text-sm text-muted-foreground">
-                        {formatDateTime(schedule.startTime)}
-                      </div>
-                    </div>
-                  )}
-                  {schedule.endTime && (
-                    <div>
-                      <div className="text-sm font-medium mb-1">End Time</div>
-                      <div className="text-sm text-muted-foreground">
-                        {formatDateTime(schedule.endTime)}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </CardContent>
-            </Card>
-          ))
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
         )}
-      </div>
+      </Section>
 
-      {/* Dialogs */}
       {showCreateDialog && (
         <ScheduleForm
           schedule={editingSchedule}
@@ -279,7 +209,7 @@ const Scheduling = () => {
           }}
         />
       )}
-    </div>
+    </>
   );
 };
 

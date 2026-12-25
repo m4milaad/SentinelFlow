@@ -24,7 +24,7 @@ export const useLocation = () => ({
   pathname: useSyncExternalStore(subscribe, getPathname, getServerPathname),
 });
 
-const navigate = (to: string) => {
+export const navigate = (to: string) => {
   window.history.pushState(null, "", to);
   window.dispatchEvent(new Event(NAVIGATION_EVENT));
   window.scrollTo({ top: 0 });

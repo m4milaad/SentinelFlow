@@ -1,9 +1,7 @@
 package io.sentinelflow.ratelimit;
 
 import org.springframework.data.redis.core.RedisTemplate;
-import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.data.redis.core.script.RedisScript;
-import org.springframework.core.io.ClassPathResource;
 
 import java.util.Collections;
 import java.util.List;
@@ -11,30 +9,32 @@ import java.util.concurrent.CompletableFuture;
 
 /**
  * Redis-based distributed leaky bucket implementation.
- * Uses Lua scripts for atomic queue operations and consistent leak rate processing.
+ * Requests are answered at once, so nothing waits in a queue: a level rises with every accepted token
+ * and drains at the leak rate. maxQueueTimeMs is informational here.
  */
 public class RedisLeakyBucket implements RateLimiter {
+
+    private static final RedisScript<List<Object>> SCRIPT = RedisScriptResultTypes.load("scripts/leaky-bucket.lua");
     
     private final String key;
     private final int queueCapacity;
     private final double leakRatePerSecond;
     private final long maxQueueTimeMs;
     private final RedisTemplate<String, Object> redisTemplate;
-    private final RedisScript<List<Object>> leakyBucketScript;
     
     public RedisLeakyBucket(String key, int queueCapacity, double leakRatePerSecond, 
                            long maxQueueTimeMs, RedisTemplate<String, Object> redisTemplate) {
-        this.key = "leaky_bucket:" + key;
+        this("leaky_bucket:" + key + ":meta", redisTemplate, queueCapacity, leakRatePerSecond, maxQueueTimeMs);
+    }
+
+    /** Uses {@code redisKey} as is, for callers that manage their own key names. */
+    RedisLeakyBucket(String redisKey, RedisTemplate<String, Object> redisTemplate, int queueCapacity,
+                     double leakRatePerSecond, long maxQueueTimeMs) {
+        this.key = redisKey;
         this.queueCapacity = queueCapacity;
         this.leakRatePerSecond = leakRatePerSecond;
         this.maxQueueTimeMs = maxQueueTimeMs;
         this.redisTemplate = redisTemplate;
-        
-        // Load Lua script
-        DefaultRedisScript<List<Object>> script = new DefaultRedisScript<>();
-        script.setLocation(new ClassPathResource("scripts/leaky-bucket.lua"));
-        script.setResultType(RedisScriptResultTypes.objectList());
-        this.leakyBucketScript = script;
     }
     
     /**
@@ -54,9 +54,9 @@ public class RedisLeakyBucket implements RateLimiter {
         try {
             long currentTime = System.currentTimeMillis();
             List<Object> result = redisTemplate.execute(
-                leakyBucketScript,
+                SCRIPT,
                 Collections.singletonList(key),
-                queueCapacity, leakRatePerSecond, tokens, currentTime, maxQueueTimeMs
+                queueCapacity, leakRatePerSecond, tokens, currentTime
             );
             
             if (result != null && !result.isEmpty()) {
@@ -67,7 +67,7 @@ public class RedisLeakyBucket implements RateLimiter {
                 }
             }
             
-            return false;
+            throw new IllegalStateException("Empty reply from Redis");
         } catch (Exception e) {
             // Log error and return false to fail closed
             // In production, you might want to fall back to local rate limiting
@@ -81,9 +81,9 @@ public class RedisLeakyBucket implements RateLimiter {
             long currentTime = System.currentTimeMillis();
             // Use a dummy consume of 0 tokens to get current state
             List<Object> result = redisTemplate.execute(
-                leakyBucketScript,
+                SCRIPT,
                 Collections.singletonList(key),
-                queueCapacity, leakRatePerSecond, 0, currentTime, maxQueueTimeMs
+                queueCapacity, leakRatePerSecond, 0, currentTime
             );
             
             if (result != null && result.size() >= 2) {
@@ -131,9 +131,9 @@ public class RedisLeakyBucket implements RateLimiter {
             long currentTime = System.currentTimeMillis();
             // Use a dummy consume of 0 tokens to get current state
             List<Object> result = redisTemplate.execute(
-                leakyBucketScript,
+                SCRIPT,
                 Collections.singletonList(key),
-                queueCapacity, leakRatePerSecond, 0, currentTime, maxQueueTimeMs
+                queueCapacity, leakRatePerSecond, 0, currentTime
             );
             
             if (result != null && result.size() >= 5) {
@@ -156,9 +156,9 @@ public class RedisLeakyBucket implements RateLimiter {
         try {
             long currentTime = System.currentTimeMillis();
             List<Object> result = redisTemplate.execute(
-                leakyBucketScript,
+                SCRIPT,
                 Collections.singletonList(key),
-                queueCapacity, leakRatePerSecond, 0, currentTime, maxQueueTimeMs
+                queueCapacity, leakRatePerSecond, 0, currentTime
             );
             
             if (result != null && result.size() >= 2) {
@@ -237,11 +237,7 @@ public class RedisLeakyBucket implements RateLimiter {
      */
     public void clearQueue() {
         try {
-            String queueListKey = key + ":queue";
-            String metadataKey = key + ":meta";
-            
-            redisTemplate.delete(queueListKey);
-            redisTemplate.delete(metadataKey);
+            redisTemplate.delete(key);
         } catch (Exception e) {
             throw new RuntimeException("Failed to clear leaky bucket queue for key: " + key, e);
         }

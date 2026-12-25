@@ -3,7 +3,28 @@
 // Use relative URLs in development (Vite proxy) and production (same origin)
 // In development, Vite proxy forwards /api/* and /actuator/* to http://localhost:8080
 const API_BASE_URL = import.meta.env.PROD ? '' : '';
-const ADMIN_CREDENTIALS = btoa('admin:admin123');
+
+// sessionStorage: survives a reload, gone when the tab is closed
+const TOKEN_KEY = 'adminToken';
+const tokenListeners = new Set<() => void>();
+
+function setToken(token: string | null) {
+  if (token) {
+    sessionStorage.setItem(TOKEN_KEY, token);
+  } else {
+    sessionStorage.removeItem(TOKEN_KEY);
+  }
+  tokenListeners.forEach((listener) => listener());
+}
+
+export const getToken = () => sessionStorage.getItem(TOKEN_KEY);
+
+export function onTokenChange(listener: () => void) {
+  tokenListeners.add(listener);
+  return () => {
+    tokenListeners.delete(listener);
+  };
+}
 
 interface RateLimitCheckRequest {
   key: string;
@@ -21,6 +42,7 @@ interface RateLimiterConfig {
   capacity: number;
   refillRate: number;
   cleanupIntervalMs: number;
+  algorithm: string;
   keyConfigs: Record<string, { capacity: number; refillRate: number; algorithm?: string }>;
   patternConfigs: Record<string, { capacity: number; refillRate: number; algorithm?: string }>;
 }
@@ -49,29 +71,6 @@ interface AdminKeysResponse {
   keys: ActiveKey[];
   totalKeys: number;
   activeKeys: number;
-}
-
-interface LoadTestRequest {
-  concurrentThreads: number;
-  requestsPerThread: number;
-  durationSeconds: number;
-  tokensPerRequest: number;
-  delayBetweenRequestsMs?: number;
-  keyPrefix?: string;
-}
-
-// BenchmarkResponse from backend (aligned with BenchmarkResponse.java)
-interface LoadTestResponse {
-  success: boolean;
-  errorMessage?: string;
-  totalRequests: number;
-  successfulRequests: number;
-  errorRequests: number;
-  throughputPerSecond: number;
-  successRate: number;
-  durationSeconds: number;
-  concurrentThreads: number;
-  requestsPerThread: number;
 }
 
 interface KeyMetric {
@@ -109,25 +108,32 @@ class RateLimiterApiService {
     options: RequestInit = {}
   ): Promise<T> {
     const url = `${API_BASE_URL}${endpoint}`;
+    const token = getToken();
     
     try {
       const response = await fetch(url, {
         ...options,
         headers: {
           'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
           ...options.headers,
         },
       });
 
       if (!response.ok) {
+        // Expired or invalid token: back to the login page. Not if a new login replaced it meanwhile.
+        if (response.status === 401 && token && token === getToken()) {
+          setToken(null);
+        }
+
         if (response.status === 429) {
           const error: ErrorResponse = await response.json();
-          throw new Error(error.message || 'Rate limit exceeded');
+          throw new Error(error.message || error.error || 'Rate limit exceeded');
         }
         
         if (response.headers.get('content-type')?.includes('application/json')) {
           const error: ErrorResponse = await response.json();
-          throw new Error(error.message || `HTTP ${response.status}`);
+          throw new Error(error.message || error.error || `HTTP ${response.status}`);
         }
         
         throw new Error(`HTTP ${response.status}: ${response.statusText}`);
@@ -149,21 +155,22 @@ class RateLimiterApiService {
       if (error instanceof Error) {
         throw error;
       }
-      throw new Error('Network error occurred');
+      throw new Error('Network error occurred', { cause: error });
     }
   }
 
-  private async adminRequest<T>(
-    endpoint: string,
-    options: RequestInit = {}
-  ): Promise<T> {
-    return this.request<T>(endpoint, {
-      ...options,
-      headers: {
-        ...options.headers,
-        Authorization: `Basic ${ADMIN_CREDENTIALS}`,
-      },
+  // ============ LOGIN ============
+
+  async login(username: string, password: string): Promise<void> {
+    const response = await this.request<{ token: string }>('/admin/auth/token', {
+      method: 'POST',
+      body: JSON.stringify({ username, password }),
     });
+    setToken(response.token);
+  }
+
+  logout(): void {
+    setToken(null);
   }
 
   // ============ RATE LIMITING ============
@@ -179,6 +186,13 @@ class RateLimiterApiService {
   
   async getConfig(): Promise<RateLimiterConfig> {
     return this.request<RateLimiterConfig>('/api/ratelimit/config');
+  }
+
+  async updateDefaultConfig(config: { capacity: number; refillRate: number; cleanupIntervalMs: number; algorithm: string }): Promise<void> {
+    await this.request('/api/ratelimit/config/default', {
+      method: 'POST',
+      body: JSON.stringify(config),
+    });
   }
 
   async updateKeyConfig(key: string, config: KeyConfig): Promise<void> {
@@ -210,16 +224,100 @@ class RateLimiterApiService {
   // ============ ADMIN - ACTIVE KEYS ============
   
   async getActiveKeys(): Promise<AdminKeysResponse> {
-    return this.adminRequest<AdminKeysResponse>('/admin/keys');
+    return this.request<AdminKeysResponse>('/admin/keys');
+  }
+
+  // ============ API KEYS ============
+
+  async getApiKeys(): Promise<ApiKey[]> {
+    return this.request('/admin/api-keys');
+  }
+
+  async createApiKey(name: string, expiresAt: string | null): Promise<NewApiKey> {
+    return this.request('/admin/api-keys', { method: 'POST', body: JSON.stringify({ name, expiresAt }) });
+  }
+
+  async regenerateApiKey(id: string): Promise<NewApiKey> {
+    return this.request(`/admin/api-keys/${id}/regenerate`, { method: 'POST' });
+  }
+
+  async setApiKeyEnabled(id: string, enabled: boolean): Promise<void> {
+    await this.request(`/admin/api-keys/${id}`, { method: 'PATCH', body: JSON.stringify({ enabled }) });
+  }
+
+  async deleteApiKey(id: string): Promise<void> {
+    await this.request(`/admin/api-keys/${id}`, { method: 'DELETE' });
+  }
+
+  async getApiKeyUsage(id: string): Promise<TrafficPoint[]> {
+    return this.request(`/admin/api-keys/${id}/usage`);
+  }
+
+  async getAccessLog(filter: { apiKeyId?: string; key?: string; status?: string; limit?: string }): Promise<AccessLogEntry[]> {
+    const used = Object.entries(filter).filter(([, value]) => value);
+    return this.request(`/admin/access-log?${new URLSearchParams(used)}`);
   }
 
   // ============ LOAD TESTING ============
-  
-  async runLoadTest(request: LoadTestRequest): Promise<LoadTestResponse> {
-    return this.request<LoadTestResponse>('/api/benchmark/run', {
-      method: 'POST',
-      body: JSON.stringify(request),
-    });
+
+  async startLoadTest(settings: LoadTestSettings): Promise<LoadTestState> {
+    return this.request('/api/load-tests', { method: 'POST', body: JSON.stringify(settings) });
+  }
+
+  /** The running or latest test, undefined when there was none yet */
+  async getLoadTest(): Promise<LoadTestState | undefined> {
+    return this.request('/api/load-tests/current');
+  }
+
+  async stopLoadTest(id: string): Promise<void> {
+    await this.request(`/api/load-tests/${id}/stop`, { method: 'POST' });
+  }
+
+  async getLoadTestResults(): Promise<LoadTestState[]> {
+    return this.request('/api/load-tests/results');
+  }
+
+  async getLoadTestSetups(): Promise<LoadTestSetup[]> {
+    return this.request('/api/load-tests/setups');
+  }
+
+  async saveLoadTestSetup(setup: LoadTestSetup): Promise<void> {
+    await this.request('/api/load-tests/setups', { method: 'POST', body: JSON.stringify(setup) });
+  }
+
+  async deleteLoadTestSetup(name: string): Promise<void> {
+    await this.request(`/api/load-tests/setups?${new URLSearchParams({ name })}`, { method: 'DELETE' });
+  }
+
+  // ============ ANALYTICS ============
+
+  async getReport(from: Date, to: Date): Promise<TrafficReport> {
+    const period = new URLSearchParams({ from: from.toISOString(), to: to.toISOString() });
+    return this.request(`/api/analytics/report?${period}`);
+  }
+
+  async getReportSchedules(): Promise<ReportSchedule[]> {
+    return this.request('/api/analytics/schedules');
+  }
+
+  async addReportSchedule(schedule: NewReportSchedule): Promise<ReportSchedule> {
+    return this.request('/api/analytics/schedules', { method: 'POST', body: JSON.stringify(schedule) });
+  }
+
+  async runReportSchedule(id: string): Promise<SavedReport> {
+    return this.request(`/api/analytics/schedules/${id}/run`, { method: 'POST' });
+  }
+
+  async deleteReportSchedule(id: string): Promise<void> {
+    await this.request(`/api/analytics/schedules/${id}`, { method: 'DELETE' });
+  }
+
+  async getSavedReports(): Promise<SavedReport[]> {
+    return this.request('/api/analytics/reports');
+  }
+
+  async deleteSavedReport(id: string): Promise<void> {
+    await this.request(`/api/analytics/reports/${id}`, { method: 'DELETE' });
   }
 
   // ============ METRICS ============
@@ -329,6 +427,20 @@ import type {
   EmergencyScheduleRequest 
 } from '@/types/scheduling';
 
+import type {
+  AccessLogEntry,
+  ApiKey,
+  LoadTestSettings,
+  LoadTestSetup,
+  LoadTestState,
+  NewApiKey,
+  NewReportSchedule,
+  ReportSchedule,
+  SavedReport,
+  TrafficPoint,
+  TrafficReport,
+} from '@/types/management';
+
 // Import adaptive types
 import type {
   AdaptiveStatus,
@@ -347,8 +459,6 @@ export type {
   PatternConfig,
   ActiveKey,
   AdminKeysResponse,
-  LoadTestRequest,
-  LoadTestResponse,
   KeyMetric,
   SystemMetrics,
   HealthResponse,

@@ -253,46 +253,17 @@ class GeographicRateLimitControllerTest {
     }
 
     @Test
-    void testExtractClientIP_XForwardedFor() {
-        // Given
-        MockHttpServletRequest request = new MockHttpServletRequest();
-        request.addHeader("X-Forwarded-For", "203.0.113.1, 192.168.1.1");
-        request.setRemoteAddr("10.0.0.1");
-
-        // When
-        ResponseEntity<Map<String, Object>> response = controller.detectLocation(request, null);
-
-        // Then
-        // The method should extract the first IP from X-Forwarded-For
-        verify(geoLocationService).detectLocation(eq("203.0.113.1"), any());
-    }
-
-    @Test
-    void testExtractClientIP_XRealIP() {
-        // Given
-        MockHttpServletRequest request = new MockHttpServletRequest();
-        request.addHeader("X-Real-IP", "203.0.113.2");
-        request.setRemoteAddr("10.0.0.1");
-
-        // When
-        ResponseEntity<Map<String, Object>> response = controller.detectLocation(request, null);
-
-        // Then
-        // The method should use X-Real-IP when X-Forwarded-For is not present
-        verify(geoLocationService).detectLocation(eq("203.0.113.2"), any());
-    }
-
-    @Test
     void testExtractClientIP_RemoteAddr() {
         // Given
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.setRemoteAddr("10.0.0.1");
+        request.addHeader("X-Forwarded-For", "203.0.113.1");
 
         // When
-        ResponseEntity<Map<String, Object>> response = controller.detectLocation(request, null);
+        controller.detectLocation(request, null);
 
         // Then
-        // Should fall back to remote address when no proxy headers
+        // A forwarded header from the client itself is not trusted
         verify(geoLocationService).detectLocation(eq("10.0.0.1"), any());
     }
 

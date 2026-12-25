@@ -35,8 +35,10 @@ else
 end
 
 -- Calculate tokens to add based on time elapsed
+-- Fractions are kept: rounding here would lose refills for keys that are checked often
 local time_elapsed = math.max(0, current_time - last_refill)
-local tokens_to_add = math.floor(time_elapsed / 1000 * refill_rate)
+local tokens_to_add = time_elapsed / 1000 * refill_rate
+last_refill = math.max(last_refill, current_time)
 
 -- Update token count, capped at capacity
 current_tokens = math.min(capacity, current_tokens + tokens_to_add)
@@ -51,15 +53,18 @@ elseif tokens_to_consume > 0 and current_tokens >= tokens_to_consume then
     success = 1
 end
 
--- Always update state to refresh last_refill time
-redis.call('HMSET', bucket_key, 
-    'tokens', current_tokens,
-    'last_refill', current_time,
-    'capacity', capacity,
-    'refill_rate', refill_rate)
+-- Reading the state (0 tokens) must not create or extend a bucket
+if tokens_to_consume > 0 then
+    redis.call('HMSET', bucket_key,
+        'tokens', current_tokens,
+        'last_refill', last_refill,
+        'capacity', capacity,
+        'refill_rate', refill_rate)
 
--- Set expiration to cleanup after inactivity (24 hours)
-redis.call('EXPIRE', bucket_key, 86400)
+    -- Clean up after 24 hours of inactivity, but never before the bucket would be full again
+    local seconds_to_full = refill_rate > 0 and math.ceil(capacity / refill_rate) or 0
+    redis.call('EXPIRE', bucket_key, math.max(86400, seconds_to_full))
+end
 
 -- Return result: {success, current_tokens, capacity, refill_rate, last_refill}
-return {success, current_tokens, capacity, refill_rate, current_time}
+return {success, math.floor(current_tokens), capacity, refill_rate, last_refill}

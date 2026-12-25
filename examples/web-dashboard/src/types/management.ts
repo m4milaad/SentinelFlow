@@ -1,0 +1,109 @@
+export interface Totals {
+  allowed: number;
+  rejected: number;
+}
+
+export interface TrafficPoint extends Totals {
+  at: string;
+  /** How long the point covers */
+  seconds: number;
+}
+
+export interface ApiKey {
+  id: string;
+  name: string;
+  /** First and last characters. Null for keys set with API_KEYS on the server. */
+  hint: string | null;
+  createdAt: string | null;
+  expiresAt: string | null;
+  enabled: boolean;
+  /** False for keys set with API_KEYS on the server: they can only be changed there */
+  managed: boolean;
+  lastUsedAt: string | null;
+  /** The last 30 days */
+  usage: Totals;
+}
+
+export interface NewApiKey {
+  id: string;
+  name: string;
+  /** Only ever in this one answer */
+  secret: string;
+}
+
+export interface AccessLogEntry {
+  at: string;
+  key: string;
+  apiKeyId: string | null;
+  address: string;
+  status: number;
+  tokens: number;
+  milliseconds: number;
+}
+
+export interface TrafficReport {
+  from: string;
+  to: string;
+  totals: Totals;
+  /** The equally long period before, null when it is not stored any more */
+  previous: Totals | null;
+  points: TrafficPoint[];
+  algorithms: (Totals & { algorithm: string; averageMs: number })[];
+  /** Key null: all keys beyond the ones counted on their own */
+  keys: (Totals & { key: string | null; algorithm: string })[];
+}
+
+export type ReportFrequency = "DAILY" | "WEEKLY" | "MONTHLY";
+
+export interface NewReportSchedule {
+  name: string;
+  frequency: ReportFrequency;
+  hour: number;
+  timeZone: string;
+}
+
+export interface ReportSchedule extends NewReportSchedule {
+  id: string;
+  nextRunAt: string;
+}
+
+export interface SavedReport {
+  id: string;
+  name: string;
+  createdAt: string;
+  report: TrafficReport;
+}
+
+export type LoadPattern = "STEADY" | "RAMP" | "STEPS" | "SPIKE" | "BURST";
+
+export interface LoadTestSettings {
+  keyPrefix: string;
+  rate: number;
+  seconds: number;
+  clients: number;
+  tokens: number;
+  pattern: LoadPattern;
+  timeoutMs: number;
+  /** Null keeps the configured algorithm */
+  algorithm: string | null;
+  headers: Record<string, string>;
+}
+
+export interface LoadTestState {
+  id: string;
+  settings: LoadTestSettings;
+  status: "RUNNING" | "FINISHED" | "STOPPED";
+  startedAt: string;
+  updatedAt: string;
+  allowed: number;
+  rejected: number;
+  failed: number;
+  lastError: string | null;
+  latency: { average: number; p50: number; p95: number; p99: number } | null;
+  perSecond: { at: string; allowed: number; rejected: number; failed: number }[];
+}
+
+export interface LoadTestSetup {
+  name: string;
+  settings: LoadTestSettings;
+}

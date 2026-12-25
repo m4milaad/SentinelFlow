@@ -1,10 +1,14 @@
 package io.sentinelflow.monitoring;
 
+import io.sentinelflow.security.admin.AdminPrincipal;
+import io.sentinelflow.security.admin.AdminRole;
+import io.sentinelflow.security.admin.AdminTokenService;
+import org.springframework.http.HttpMethod;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.resttestclient.TestRestTemplate;
-import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
+import io.sentinelflow.TestHttp;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpEntity;
@@ -20,14 +24,15 @@ import static org.junit.jupiter.api.Assertions.*;
 
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@AutoConfigureTestRestTemplate
 public class MetricsAndHealthIntegrationTest {
 
     @LocalServerPort
     private int port;
 
+    private final TestHttp restTemplate = new TestHttp();
+
     @Autowired
-    private TestRestTemplate restTemplate;
+    private AdminTokenService tokenService;
 
     @Test
     void healthEndpoint_ShouldReturnHealthStatus() {
@@ -41,8 +46,7 @@ public class MetricsAndHealthIntegrationTest {
 
     @Test
     void metricsEndpoint_ShouldReturnInitialMetrics() {
-        ResponseEntity<MetricsResponse> response = restTemplate.getForEntity(
-                "http://localhost:" + port + "/metrics", MetricsResponse.class);
+        ResponseEntity<MetricsResponse> response = getMetrics();
         
         assertEquals(200, response.getStatusCode().value());
         assertNotNull(response.getBody());
@@ -58,8 +62,7 @@ public class MetricsAndHealthIntegrationTest {
         String key = "integration-test-user";
         
         // Clear any existing metrics first by getting baseline
-        MetricsResponse baselineMetrics = restTemplate.getForEntity(
-                "http://localhost:" + port + "/metrics", MetricsResponse.class).getBody();
+        MetricsResponse baselineMetrics = getMetrics().getBody();
         
         long baselineAllowed = baselineMetrics != null ? baselineMetrics.getTotalAllowedRequests() : 0;
         long baselineDenied = baselineMetrics != null ? baselineMetrics.getTotalDeniedRequests() : 0;
@@ -87,8 +90,7 @@ public class MetricsAndHealthIntegrationTest {
         }
         
         // Check metrics
-        ResponseEntity<MetricsResponse> metricsResponse = restTemplate.getForEntity(
-                "http://localhost:" + port + "/metrics", MetricsResponse.class);
+        ResponseEntity<MetricsResponse> metricsResponse = getMetrics();
         
         assertEquals(200, metricsResponse.getStatusCode().value());
         MetricsResponse metrics = metricsResponse.getBody();
@@ -97,11 +99,9 @@ public class MetricsAndHealthIntegrationTest {
         // Should have more total requests than baseline
         assertTrue(metrics.getTotalAllowedRequests() > baselineAllowed);
         
-        // Should have metrics for our test key (transformed to IP-based key)
-        String expectedIpBasedKey = "ip:127.0.0.1:" + key;
-        assertTrue(metrics.getKeyMetrics().containsKey(expectedIpBasedKey), 
-                "Expected key: " + expectedIpBasedKey + ", available keys: " + metrics.getKeyMetrics().keySet());
-        MetricsResponse.KeyMetrics keyMetrics = metrics.getKeyMetrics().get(expectedIpBasedKey);
+        assertTrue(metrics.getKeyMetrics().containsKey(key), 
+                "Expected key: " + key + ", available keys: " + metrics.getKeyMetrics().keySet());
+        MetricsResponse.KeyMetrics keyMetrics = metrics.getKeyMetrics().get(key);
         assertTrue(keyMetrics.getAllowedRequests() > 0);
         assertTrue(keyMetrics.getLastAccessTime() > 0);
     }
@@ -114,5 +114,12 @@ public class MetricsAndHealthIntegrationTest {
         assertEquals(200, response.getStatusCode().value());
         assertNotNull(response.getBody());
         assertTrue(response.getBody().contains("health"));
+    }
+
+    private ResponseEntity<MetricsResponse> getMetrics() {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setBearerAuth(tokenService.issueToken(new AdminPrincipal("viewer", Set.of(AdminRole.VIEWER), null)));
+        return restTemplate.exchange("http://localhost:" + port + "/metrics", HttpMethod.GET,
+                new HttpEntity<>(headers), MetricsResponse.class);
     }
 }

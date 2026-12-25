@@ -1,5 +1,6 @@
 package io.sentinelflow.models;
 
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 
@@ -10,14 +11,17 @@ public class BenchmarkRequest {
     
     @NotNull
     @Min(1)
+    @Max(100)
     private Integer concurrentThreads = 10;
     
     @NotNull
     @Min(1)
+    @Max(1_000_000)
     private Long requestsPerThread = 100L;
     
     @NotNull
     @Min(1)
+    @Max(300)
     private Integer durationSeconds = 30;
     
     @NotNull
@@ -25,6 +29,7 @@ public class BenchmarkRequest {
     private Integer tokensPerRequest = 1;
     
     @Min(0)
+    @Max(10_000)
     private Long delayBetweenRequestsMs = 0L;
     
     private String keyPrefix = "benchmark";

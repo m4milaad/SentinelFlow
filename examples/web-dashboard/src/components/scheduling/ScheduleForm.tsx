@@ -14,6 +14,12 @@ interface ScheduleFormProps {
   onSuccess: () => void;
 }
 
+/** Value for a datetime-local input, which has no time zone and means local time */
+const toLocalInput = (iso: string) => {
+  const date = new Date(iso);
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+};
+
 export const ScheduleForm = ({ schedule, onClose, onSuccess }: ScheduleFormProps) => {
   const [formData, setFormData] = useState<ScheduleRequest>({
     name: schedule?.name || '',
@@ -23,16 +29,17 @@ export const ScheduleForm = ({ schedule, onClose, onSuccess }: ScheduleFormProps
     timezone: schedule?.timezone || 'UTC',
     startTime: schedule?.startTime || '',
     endTime: schedule?.endTime || '',
-    limits: {
+    limits: schedule?.limits ?? {
       capacity: 100,
       refillRate: 10,
       algorithm: 'TOKEN_BUCKET',
     },
-    fallbackLimits: {
+    fallbackLimits: schedule ? schedule.fallbackLimits : {
       capacity: 10,
       refillRate: 2,
       algorithm: 'TOKEN_BUCKET',
     },
+    transition: schedule?.transition,
     priority: schedule?.priority || 0,
   });
 
@@ -45,15 +52,15 @@ export const ScheduleForm = ({ schedule, onClose, onSuccess }: ScheduleFormProps
     try {
       if (schedule) {
         await rateLimiterApi.updateSchedule(schedule.name, formData);
-        toast.success(`Schedule "${formData.name}" updated successfully`);
+        toast.success(`${formData.name} saved`);
       } else {
         await rateLimiterApi.createSchedule(formData);
-        toast.success(`Schedule "${formData.name}" created successfully`);
+        toast.success(`${formData.name} saved`);
       }
       onSuccess();
     } catch (error) {
       console.error('Failed to save schedule:', error);
-      toast.error('Failed to save schedule');
+      toast.error('The schedule was not saved');
     } finally {
       setLoading(false);
     }
@@ -77,33 +84,33 @@ export const ScheduleForm = ({ schedule, onClose, onSuccess }: ScheduleFormProps
     <Dialog open onOpenChange={onClose}>
       <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>{schedule ? 'Edit Schedule' : 'Create Schedule'}</DialogTitle>
+          <DialogTitle>{schedule ? `Edit ${schedule.name}` : 'Add a schedule'}</DialogTitle>
           <DialogDescription>
-            Configure time-based rate limiting schedule
+            While it is in force, its limit replaces the normal one.
           </DialogDescription>
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="space-y-4">
           {/* Basic Info */}
           <div className="grid gap-4 md:grid-cols-2">
-            <div>
-              <Label htmlFor="name">Schedule Name</Label>
+            <div className="space-y-2">
+              <Label htmlFor="name">Name</Label>
               <Input
                 id="name"
                 value={formData.name}
                 onChange={(e) => handleChange('name', e.target.value)}
-                placeholder="e.g., business_hours"
+                placeholder="office-hours"
                 required
                 disabled={!!schedule}
               />
             </div>
-            <div>
-              <Label htmlFor="keyPattern">Key Pattern</Label>
+            <div className="space-y-2">
+              <Label htmlFor="keyPattern">Key or pattern</Label>
               <Input
                 id="keyPattern"
                 value={formData.keyPattern}
                 onChange={(e) => handleChange('keyPattern', e.target.value)}
-                placeholder="e.g., api:enterprise:*"
+                placeholder="api:enterprise:*"
                 required
               />
             </div>
@@ -111,24 +118,24 @@ export const ScheduleForm = ({ schedule, onClose, onSuccess }: ScheduleFormProps
 
           {/* Schedule Type */}
           <div className="grid gap-4 md:grid-cols-2">
-            <div>
-              <Label htmlFor="type">Schedule Type</Label>
+            <div className="space-y-2">
+              <Label htmlFor="type">Repeats</Label>
               <Select 
                 value={formData.type} 
-                onValueChange={(value) => handleChange('type', value)}
+                onValueChange={(value) => handleChange('type', value as ScheduleRequest['type'])}
               >
-                <SelectTrigger>
+                <SelectTrigger id="type">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="RECURRING">Recurring (Cron)</SelectItem>
-                  <SelectItem value="ONE_TIME">One-Time Event</SelectItem>
-                  <SelectItem value="EVENT_DRIVEN">Event-Driven</SelectItem>
+                  <SelectItem value="RECURRING">On a schedule (cron)</SelectItem>
+                  <SelectItem value="ONE_TIME">Once</SelectItem>
+                  <SelectItem value="EVENT_DRIVEN">For an event</SelectItem>
                 </SelectContent>
               </Select>
             </div>
-            <div>
-              <Label htmlFor="timezone">Timezone</Label>
+            <div className="space-y-2">
+              <Label htmlFor="timezone">Time zone</Label>
               <Input
                 id="timezone"
                 value={formData.timezone}
@@ -141,8 +148,8 @@ export const ScheduleForm = ({ schedule, onClose, onSuccess }: ScheduleFormProps
 
           {/* Type-specific fields */}
           {formData.type === 'RECURRING' && (
-            <div>
-              <Label htmlFor="cronExpression">Cron Expression (6-field format)</Label>
+            <div className="space-y-2">
+              <Label htmlFor="cronExpression">Cron expression</Label>
               <Input
                 id="cronExpression"
                 value={formData.cronExpression}
@@ -150,31 +157,31 @@ export const ScheduleForm = ({ schedule, onClose, onSuccess }: ScheduleFormProps
                 placeholder="0 0 9-17 * * MON-FRI"
                 required
               />
-              <p className="text-xs text-muted-foreground mt-1">
-                Format: second minute hour day month day-of-week
+              <p className="text-sm text-muted-foreground mt-1">
+                Second, minute, hour, day, month, day of week
               </p>
             </div>
           )}
 
           {(formData.type === 'ONE_TIME' || formData.type === 'EVENT_DRIVEN') && (
             <div className="grid gap-4 md:grid-cols-2">
-              <div>
-                <Label htmlFor="startTime">Start Time (ISO 8601)</Label>
+              <div className="space-y-2">
+                <Label htmlFor="startTime">Start, your local time</Label>
                 <Input
                   id="startTime"
                   type="datetime-local"
-                  value={formData.startTime ? new Date(formData.startTime).toISOString().slice(0, 16) : ''}
-                  onChange={(e) => handleChange('startTime', new Date(e.target.value).toISOString())}
+                  value={formData.startTime ? toLocalInput(formData.startTime) : ''}
+                  onChange={(e) => handleChange('startTime', e.target.value && new Date(e.target.value).toISOString())}
                   required
                 />
               </div>
-              <div>
-                <Label htmlFor="endTime">End Time (ISO 8601)</Label>
+              <div className="space-y-2">
+                <Label htmlFor="endTime">End, your local time</Label>
                 <Input
                   id="endTime"
                   type="datetime-local"
-                  value={formData.endTime ? new Date(formData.endTime).toISOString().slice(0, 16) : ''}
-                  onChange={(e) => handleChange('endTime', new Date(e.target.value).toISOString())}
+                  value={formData.endTime ? toLocalInput(formData.endTime) : ''}
+                  onChange={(e) => handleChange('endTime', e.target.value && new Date(e.target.value).toISOString())}
                   required
                 />
               </div>
@@ -183,9 +190,9 @@ export const ScheduleForm = ({ schedule, onClose, onSuccess }: ScheduleFormProps
 
           {/* Rate Limits */}
           <div>
-            <h3 className="font-medium mb-2">Active Limits</h3>
+            <h3 className="font-medium mb-2">Limit while in force</h3>
             <div className="grid gap-4 md:grid-cols-3">
-              <div>
+              <div className="space-y-2">
                 <Label htmlFor="capacity">Capacity</Label>
                 <Input
                   id="capacity"
@@ -195,8 +202,8 @@ export const ScheduleForm = ({ schedule, onClose, onSuccess }: ScheduleFormProps
                   required
                 />
               </div>
-              <div>
-                <Label htmlFor="refillRate">Refill Rate</Label>
+              <div className="space-y-2">
+                <Label htmlFor="refillRate">Refill per second</Label>
                 <Input
                   id="refillRate"
                   type="number"
@@ -205,7 +212,7 @@ export const ScheduleForm = ({ schedule, onClose, onSuccess }: ScheduleFormProps
                   required
                 />
               </div>
-              <div>
+              <div className="space-y-2">
                 <Label htmlFor="priority">Priority</Label>
                 <Input
                   id="priority"
@@ -223,7 +230,7 @@ export const ScheduleForm = ({ schedule, onClose, onSuccess }: ScheduleFormProps
               Cancel
             </Button>
             <Button type="submit" disabled={loading}>
-              {loading ? 'Saving...' : (schedule ? 'Update' : 'Create')}
+              {loading ? 'Saving' : 'Save schedule'}
             </Button>
           </div>
         </form>

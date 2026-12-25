@@ -35,3 +35,5 @@ docker-compose*
 README.md
 LICENSE.md
 *.md
+.env
+k8s/

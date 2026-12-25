@@ -11,9 +11,11 @@ import org.springframework.stereotype.Component;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Redis-backed implementation of BlockedKeyStore for distributed abuse mitigation.
@@ -31,6 +33,8 @@ public class RedisBlockedKeyStore implements BlockedKeyStore {
 
     private final RedisTemplate<String, Object> redisTemplate;
     private final InMemoryBlockedKeyStore fallback;
+    // Runs on every rate limit check, so do not wait for a dead Redis each time
+    private volatile long skipRedisUntil = System.nanoTime();
 
     public RedisBlockedKeyStore() {
         this(null, new InMemoryBlockedKeyStore());
@@ -55,12 +59,13 @@ public class RedisBlockedKeyStore implements BlockedKeyStore {
         if (redisTemplate != null) {
             try {
                 String redisKey = KEY_PREFIX + key;
-                Map<String, String> data = Map.of(
+                // A HashMap: the JSON serializer cannot read back the JDK's immutable map types
+                Map<String, String> data = new HashMap<>(Map.of(
                     "key", key,
                     "reason", reason,
                     "blockedAt", now.toString(),
                     "expiresAt", expiresAt.toString()
-                );
+                ));
                 redisTemplate.opsForValue().set(redisKey, data, duration);
                 redisTemplate.opsForSet().add(SET_KEY, key);
                 logger.info("Blocked key '{}' in Redis until {} (TTL: {}s) — reason: {}",
@@ -76,7 +81,7 @@ public class RedisBlockedKeyStore implements BlockedKeyStore {
 
     @Override
     public boolean isBlocked(String key) {
-        if (redisTemplate != null) {
+        if (redisTemplate != null && System.nanoTime() - skipRedisUntil >= 0) {
             try {
                 Boolean exists = redisTemplate.hasKey(KEY_PREFIX + key);
                 if (Boolean.TRUE.equals(exists)) {
@@ -85,7 +90,8 @@ public class RedisBlockedKeyStore implements BlockedKeyStore {
                 // Check fallback in case it was blocked during a Redis outage
                 return fallback.isBlocked(key);
             } catch (Exception e) {
-                logger.debug("Redis error checking if key '{}' is blocked, falling back to in-memory: {}", key, e.getMessage());
+                logger.warn("Redis error checking if key '{}' is blocked, falling back to in-memory: {}", key, e.getMessage());
+                skipRedisUntil = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
                 return fallback.isBlocked(key);
             }
         }

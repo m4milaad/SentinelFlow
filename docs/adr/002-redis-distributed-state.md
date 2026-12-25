@@ -146,15 +146,15 @@ public class RedisTokenBucket {
 
 ```properties
 # Redis connection
-spring.redis.host=localhost
-spring.redis.port=6379
-spring.redis.database=0
-spring.redis.timeout=1000ms
+spring.data.redis.host=localhost
+spring.data.redis.port=6379
+spring.data.redis.database=0
+spring.data.redis.timeout=1000ms
 
 # Connection pool
-spring.redis.lettuce.pool.max-active=20
-spring.redis.lettuce.pool.max-idle=10
-spring.redis.lettuce.pool.min-idle=5
+spring.data.redis.lettuce.pool.max-active=20
+spring.data.redis.lettuce.pool.max-idle=10
+spring.data.redis.lettuce.pool.min-idle=5
 
 # Rate limiter specific
 ratelimiter.redis.keyPrefix=ratelimiter

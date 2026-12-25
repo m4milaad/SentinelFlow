@@ -2,11 +2,9 @@ apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
   name: rate-limiter-ingress
-  namespace: rate-limiter-dev
+  namespace: rate-limiter
   annotations:
     # Development ingress - more permissive
-    nginx.ingress.kubernetes.io/rate-limit-burst: "100"
-    nginx.ingress.kubernetes.io/rate-limit-rpm: "5000"
     nginx.ingress.kubernetes.io/ssl-redirect: "false"
     nginx.ingress.kubernetes.io/force-ssl-redirect: "false"
 spec:

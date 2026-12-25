@@ -23,6 +23,10 @@ public class UserBehaviorModeler {
     private final Map<String, List<RequestEvent>> requestHistory = new ConcurrentHashMap<>();
     private static final int MAX_EVENTS_PER_KEY = 5000;
     
+    void forget(String key) {
+        requestHistory.remove(key);
+    }
+
     /**
      * Record a request event
      */

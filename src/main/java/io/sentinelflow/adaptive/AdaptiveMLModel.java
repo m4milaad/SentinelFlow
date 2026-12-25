@@ -8,7 +8,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Adaptive ML Model for rate limit optimization
+ * Rules that turn traffic, health and behavior signals into new limits. Not a trained model, despite the name.
  * Phase 1: Rule-based decision making
  * Phase 2: Integration with TensorFlow/PyTorch models
  */

@@ -121,7 +121,7 @@ kubectl rollout undo deployment/rate-limiter -n rate-limiter
 **Investigation Steps**:
 ```bash
 # Check application metrics
-curl http://rate-limiter-service/actuator/metrics/http.server.requests
+curl http://rate-limiter-service/actuator/prometheus
 
 # Check Redis latency
 kubectl exec -n rate-limiter redis-pod -- redis-cli --latency-history
@@ -249,7 +249,7 @@ kubectl logs -n rate-limiter -l app.kubernetes.io/name=sentinelflow | grep "VIOL
 kubectl logs -n ingress-nginx -l app.kubernetes.io/name=ingress-nginx | grep rate-limiter
 
 # Review request patterns
-kubectl exec -n rate-limiter rate-limiter-pod -- curl http://localhost:8080/actuator/metrics/rate.limiter.requests
+kubectl exec -n rate-limiter rate-limiter-pod -- wget -qO- http://localhost:8080/actuator/prometheus
 ```
 
 **Response Actions**:

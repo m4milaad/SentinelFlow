@@ -1,5 +1,8 @@
 package io.sentinelflow.security;
 
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isA;
+import org.springframework.web.util.ContentCachingRequestWrapper;
 import io.sentinelflow.config.SecurityConfiguration;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -67,12 +70,12 @@ public class SecurityFilterTest {
     }
 
     @Test
-    public void testUnknownContentLengthPasses() throws IOException, ServletException {
+    public void testUnknownContentLengthIsLimitedWhileReading() throws IOException, ServletException {
         when(request.getContentLengthLong()).thenReturn(-1L); // Unknown content length
 
         securityFilter.doFilter(request, response, filterChain);
 
-        verify(filterChain).doFilter(request, response);
+        verify(filterChain).doFilter(isA(ContentCachingRequestWrapper.class), eq(response));
     }
 
     @Test

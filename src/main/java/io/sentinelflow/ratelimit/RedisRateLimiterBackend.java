@@ -1,15 +1,22 @@
 package io.sentinelflow.ratelimit;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.data.redis.core.Cursor;
 import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.data.redis.core.ScanOptions;
 import org.springframework.dao.DataAccessException;
 
-import java.util.Set;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Redis-based sentinelflow backend.
  * Uses Redis for shared state across multiple application instances.
  */
 public class RedisRateLimiterBackend implements RateLimiterBackend {
+
+    private static final Logger logger = LoggerFactory.getLogger(RedisRateLimiterBackend.class);
     
     private final RedisTemplate<String, Object> redisTemplate;
     private final String keyPrefix;
@@ -25,19 +32,42 @@ public class RedisRateLimiterBackend implements RateLimiterBackend {
     
     @Override
     public RateLimiter getRateLimiter(String key, RateLimitConfig config) {
-        String redisKey = keyPrefix + key;
-        
+        // Each algorithm stores a different structure, so switching algorithms starts from a fresh key
+        String redisKey = redisKey(key, config.getAlgorithm());
+        int capacity = config.getCapacity();
+        int refillRate = config.getRefillRate();
+
         switch (config.getAlgorithm()) {
             case TOKEN_BUCKET:
-                return new RedisTokenBucket(redisKey, config.getCapacity(), config.getRefillRate(), redisTemplate);
+                return new RedisTokenBucket(redisKey, capacity, refillRate, redisTemplate);
             case SLIDING_WINDOW:
-                // For now, fallback to TokenBucket for SlidingWindow in Redis (could be implemented later)
-                return new RedisTokenBucket(redisKey, config.getCapacity(), config.getRefillRate(), redisTemplate);
+                return new RedisSlidingWindow(redisKey, capacity, refillRate, redisTemplate);
             case FIXED_WINDOW:
-                return new RedisFixedWindow(redisKey, config.getCapacity(), config.getRefillRate(), redisTemplate);
+                return new RedisFixedWindow(redisKey, capacity, refillRate, redisTemplate);
+            case LEAKY_BUCKET:
+                return new RedisLeakyBucket(redisKey, redisTemplate, capacity, refillRate, 5000);
+            case COMPOSITE:
+                return CompositeRateLimiter.standard(capacity,
+                    new RedisTokenBucket(redisKey + ":tokens", capacity, refillRate, redisTemplate),
+                    windowCapacity -> new RedisSlidingWindow(redisKey + ":window", windowCapacity, refillRate, redisTemplate));
             default:
                 throw new IllegalArgumentException("Unknown algorithm: " + config.getAlgorithm());
         }
+    }
+
+    private String redisKey(String key, RateLimitAlgorithm algorithm) {
+        return keyPrefix + algorithm + ":" + key;
+    }
+
+    @Override
+    public void remove(String key) {
+        List<String> keys = new ArrayList<>();
+        for (RateLimitAlgorithm algorithm : RateLimitAlgorithm.values()) {
+            keys.add(redisKey(key, algorithm));
+        }
+        keys.add(redisKey(key, RateLimitAlgorithm.COMPOSITE) + ":tokens");
+        keys.add(redisKey(key, RateLimitAlgorithm.COMPOSITE) + ":window");
+        redisTemplate.delete(keys);
     }
     
     @Override
@@ -57,23 +87,37 @@ public class RedisRateLimiterBackend implements RateLimiterBackend {
     @Override
     public void clear() {
         try {
-            // Delete all keys with our prefix
-            Set<String> keys = redisTemplate.keys(keyPrefix + "*");
-            if (keys != null && !keys.isEmpty()) {
-                redisTemplate.delete(keys);
+            List<String> batch = new ArrayList<>();
+            try (Cursor<String> keys = scan()) {
+                while (keys.hasNext()) {
+                    batch.add(keys.next());
+                    if (batch.size() == 1000) {
+                        redisTemplate.delete(batch);
+                        batch.clear();
+                    }
+                }
+            }
+            if (!batch.isEmpty()) {
+                redisTemplate.delete(batch);
             }
         } catch (Exception e) {
-            // Ignore errors during cleanup
+            logger.warn("Could not clear rate limits in Redis: {}", e.getMessage());
         }
     }
     
     @Override
     public int getActiveCount() {
         try {
-            Set<String> keys = redisTemplate.keys(keyPrefix + "*");
-            return keys != null ? keys.size() : 0;
+            try (Cursor<String> keys = scan()) {
+                return (int) keys.stream().count();
+            }
         } catch (Exception e) {
             return 0;
         }
+    }
+
+    /** SCAN instead of KEYS, which would block Redis for everyone while it walks a large database. */
+    private Cursor<String> scan() {
+        return redisTemplate.scan(ScanOptions.scanOptions().match(keyPrefix + "*").count(1000).build());
     }
 }

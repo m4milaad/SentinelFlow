@@ -2,6 +2,16 @@
 
 This document provides cURL command examples for testing the SentinelFlow API.
 
+## Authentication
+
+Rate limit checks need an API key (`apiKey` in the body, one of the server's `API_KEYS`). All other calls below need an admin token:
+
+```bash
+TOKEN=$(curl -s -X POST http://localhost:8080/admin/auth/token \
+  -H "Content-Type: application/json" \
+  -d '{"username":"admin","password":"your-admin-password"}' | jq -r .token)
+```
+
 ## Basic Rate Limit Check
 
 ### Simple Rate Limit Check
@@ -11,6 +21,7 @@ curl -X POST http://localhost:8080/api/ratelimit/check \
   -H "Content-Type: application/json" \
   -d '{
     "key": "user:123",
+    "apiKey": "your-api-key",
     "tokens": 1
   }'
 ```
@@ -43,6 +54,7 @@ curl -X POST http://localhost:8080/api/ratelimit/check \
   -H "Content-Type: application/json" \
   -d '{
     "key": "api:expensive-operation",
+    "apiKey": "your-api-key",
     "tokens": 5
   }'
 ```
@@ -59,6 +71,7 @@ for i in {1..15}; do
     -H "Content-Type: application/json" \
     -d '{
       "key": "test:user",
+      "apiKey": "your-api-key",
       "tokens": 1
     }' | jq .
   echo ""
@@ -80,7 +93,7 @@ done
 
 ```bash
 # Configure Token Bucket for user API - allows bursts
-curl -X POST http://localhost:8080/api/ratelimit/config/patterns/user:* \
+curl -H "Authorization: Bearer $TOKEN" -X POST http://localhost:8080/api/ratelimit/config/patterns/user:* \
   -H "Content-Type: application/json" \
   -d '{
     "capacity": 50,
@@ -91,14 +104,14 @@ curl -X POST http://localhost:8080/api/ratelimit/config/patterns/user:* \
 # Test burst handling
 curl -X POST http://localhost:8080/api/ratelimit/check \
   -H "Content-Type: application/json" \
-  -d '{"key": "user:alice", "tokens": 25}'
+  -d '{"key": "user:alice", "apiKey": "your-api-key", "tokens": 25}'
 ```
 
 ### Sliding Window Algorithm  
 
 ```bash
 # Configure Sliding Window for critical API - precise control
-curl -X POST http://localhost:8080/api/ratelimit/config/patterns/api:critical:* \
+curl -H "Authorization: Bearer $TOKEN" -X POST http://localhost:8080/api/ratelimit/config/patterns/api:critical:* \
   -H "Content-Type: application/json" \
   -d '{
     "capacity": 100,
@@ -109,14 +122,14 @@ curl -X POST http://localhost:8080/api/ratelimit/config/patterns/api:critical:* 
 # Test precise rate limiting
 curl -X POST http://localhost:8080/api/ratelimit/check \
   -H "Content-Type: application/json" \
-  -d '{"key": "api:critical:payments", "tokens": 1}'
+  -d '{"key": "api:critical:payments", "apiKey": "your-api-key", "tokens": 1}'
 ```
 
 ### Fixed Window Algorithm
 
 ```bash
 # Configure Fixed Window for bulk API - memory efficient
-curl -X POST http://localhost:8080/api/ratelimit/config/patterns/bulk:* \
+curl -H "Authorization: Bearer $TOKEN" -X POST http://localhost:8080/api/ratelimit/config/patterns/bulk:* \
   -H "Content-Type: application/json" \
   -d '{
     "capacity": 1000,
@@ -127,7 +140,7 @@ curl -X POST http://localhost:8080/api/ratelimit/config/patterns/bulk:* \
 # Test fixed window behavior
 curl -X POST http://localhost:8080/api/ratelimit/check \
   -H "Content-Type: application/json" \
-  -d '{"key": "bulk:batch-job", "tokens": 50}'
+  -d '{"key": "bulk:batch-job", "apiKey": "your-api-key", "tokens": 50}'
 ```
 
 ## Algorithm Comparison Test
@@ -137,17 +150,17 @@ curl -X POST http://localhost:8080/api/ratelimit/check \
 echo "Setting up algorithms..."
 
 # Token Bucket - burst friendly
-curl -s -X POST http://localhost:8080/api/ratelimit/config/patterns/tb:* \
+curl -H "Authorization: Bearer $TOKEN" -s -X POST http://localhost:8080/api/ratelimit/config/patterns/tb:* \
   -H "Content-Type: application/json" \
   -d '{"capacity": 10, "refillRate": 2, "algorithm": "TOKEN_BUCKET"}' 
 
 # Sliding Window - precise control  
-curl -s -X POST http://localhost:8080/api/ratelimit/config/patterns/sw:* \
+curl -H "Authorization: Bearer $TOKEN" -s -X POST http://localhost:8080/api/ratelimit/config/patterns/sw:* \
   -H "Content-Type: application/json" \
   -d '{"capacity": 10, "refillRate": 2, "algorithm": "SLIDING_WINDOW"}'
 
 # Fixed Window - memory efficient
-curl -s -X POST http://localhost:8080/api/ratelimit/config/patterns/fw:* \
+curl -H "Authorization: Bearer $TOKEN" -s -X POST http://localhost:8080/api/ratelimit/config/patterns/fw:* \
   -H "Content-Type: application/json" \
   -d '{"capacity": 10, "refillRate": 2, "algorithm": "FIXED_WINDOW"}'
 
@@ -159,7 +172,7 @@ for algo in tb sw fw; do
   for i in {1..15}; do
     result=$(curl -s -X POST http://localhost:8080/api/ratelimit/check \
       -H "Content-Type: application/json" \
-      -d "{\"key\": \"${algo}:test\", \"tokens\": 1}" | jq -r .allowed)
+      -d "{\"key\": \"${algo}:test\", \"tokens\": 1, \"apiKey\": \"$API_KEY\"}" | jq -r .allowed)
     printf "%s " $result
   done
   echo ""
@@ -171,7 +184,7 @@ done
 ### Get Current Configuration
 
 ```bash
-curl -X GET http://localhost:8080/api/ratelimit/config | jq .
+curl -H "Authorization: Bearer $TOKEN" -X GET http://localhost:8080/api/ratelimit/config | jq .
 ```
 
 **Response:**
@@ -188,7 +201,7 @@ curl -X GET http://localhost:8080/api/ratelimit/config | jq .
 ### Update Default Configuration
 
 ```bash
-curl -X POST http://localhost:8080/api/ratelimit/config/default \
+curl -H "Authorization: Bearer $TOKEN" -X POST http://localhost:8080/api/ratelimit/config/default \
   -H "Content-Type: application/json" \
   -d '{
     "capacity": 20,
@@ -199,7 +212,7 @@ curl -X POST http://localhost:8080/api/ratelimit/config/default \
 ### Set Per-Key Configuration
 
 ```bash
-curl -X POST http://localhost:8080/api/ratelimit/config/keys/premium_user \
+curl -H "Authorization: Bearer $TOKEN" -X POST http://localhost:8080/api/ratelimit/config/keys/premium_user \
   -H "Content-Type: application/json" \
   -d '{
     "capacity": 100,
@@ -210,7 +223,7 @@ curl -X POST http://localhost:8080/api/ratelimit/config/keys/premium_user \
 ### Set Pattern Configuration
 
 ```bash
-curl -X POST http://localhost:8080/api/ratelimit/config/patterns/api:* \
+curl -H "Authorization: Bearer $TOKEN" -X POST http://localhost:8080/api/ratelimit/config/patterns/api:* \
   -H "Content-Type: application/json" \
   -d '{
     "capacity": 50,
@@ -221,27 +234,21 @@ curl -X POST http://localhost:8080/api/ratelimit/config/patterns/api:* \
 ### Get Configuration Statistics
 
 ```bash
-curl -X GET http://localhost:8080/api/ratelimit/config/stats | jq .
+curl -H "Authorization: Bearer $TOKEN" -X GET http://localhost:8080/api/ratelimit/config/stats | jq .
 ```
 
 ### Reload Configuration
 
 ```bash
-curl -X POST http://localhost:8080/api/ratelimit/config/reload
+curl -H "Authorization: Bearer $TOKEN" -X POST http://localhost:8080/api/ratelimit/config/reload
 ```
 
 ## Administrative Operations
 
-> **Note**: Admin endpoints require HTTP Basic Authentication. Configure admin credentials:
-> ```properties
-> spring.security.user.name=${ADMIN_USERNAME:admin}
-> spring.security.user.password=${ADMIN_PASSWORD:changeme}
-> ```
-
 ### Get All Active Keys
 
 ```bash
-curl -u admin:changeme -X GET http://localhost:8080/admin/keys | jq .
+curl -H "Authorization: Bearer $TOKEN" -X GET http://localhost:8080/admin/keys | jq .
 ```
 
 **Response:**
@@ -266,13 +273,13 @@ curl -u admin:changeme -X GET http://localhost:8080/admin/keys | jq .
 ### Get Key Configuration
 
 ```bash
-curl -u admin:changeme -X GET http://localhost:8080/admin/limits/user:123 | jq .
+curl -H "Authorization: Bearer $TOKEN" -X GET http://localhost:8080/admin/limits/user:123 | jq .
 ```
 
 ### Update Key Limits
 
 ```bash
-curl -u admin:changeme -X PUT http://localhost:8080/admin/limits/premium_user \
+curl -H "Authorization: Bearer $TOKEN" -X PUT http://localhost:8080/admin/limits/premium_user \
   -H "Content-Type: application/json" \
   -d '{
     "capacity": 100,
@@ -285,7 +292,7 @@ curl -u admin:changeme -X PUT http://localhost:8080/admin/limits/premium_user \
 ### Remove Key Limits
 
 ```bash
-curl -u admin:changeme -X DELETE http://localhost:8080/admin/limits/old_user
+curl -H "Authorization: Bearer $TOKEN" -X DELETE http://localhost:8080/admin/limits/old_user
 ```
 
 ## Performance Monitoring
@@ -293,7 +300,7 @@ curl -u admin:changeme -X DELETE http://localhost:8080/admin/limits/old_user
 ### Store Performance Baseline
 
 ```bash
-curl -X POST http://localhost:8080/api/performance/baseline \
+curl -H "Authorization: Bearer $TOKEN" -X POST http://localhost:8080/api/performance/baseline \
   -H "Content-Type: application/json" \
   -d '{
     "testName": "rate-limiter-load-test",
@@ -310,7 +317,7 @@ curl -X POST http://localhost:8080/api/performance/baseline \
 ### Analyze Performance Regression
 
 ```bash
-curl -X POST http://localhost:8080/api/performance/regression/analyze \
+curl -H "Authorization: Bearer $TOKEN" -X POST http://localhost:8080/api/performance/regression/analyze \
   -H "Content-Type: application/json" \
   -d '{
     "testName": "rate-limiter-load-test",
@@ -327,7 +334,7 @@ curl -X POST http://localhost:8080/api/performance/regression/analyze \
 ### Get Performance Trend
 
 ```bash
-curl -X GET "http://localhost:8080/api/performance/trend/rate-limiter-load-test?limit=10" | jq .
+curl -H "Authorization: Bearer $TOKEN" -X GET "http://localhost:8080/api/performance/trend/rate-limiter-load-test?limit=10" | jq .
 ```
 
 ## Benchmarking
@@ -335,7 +342,7 @@ curl -X GET "http://localhost:8080/api/performance/trend/rate-limiter-load-test?
 ### Run Performance Benchmark
 
 ```bash
-curl -X POST http://localhost:8080/api/benchmark/run \
+curl -H "Authorization: Bearer $TOKEN" -X POST http://localhost:8080/api/benchmark/run \
   -H "Content-Type: application/json" \
   -d '{
     "concurrentThreads": 10,
@@ -364,7 +371,7 @@ curl -X POST http://localhost:8080/api/benchmark/run \
 ### Benchmark Health Check
 
 ```bash
-curl -X GET http://localhost:8080/api/benchmark/health
+curl -H "Authorization: Bearer $TOKEN" -X GET http://localhost:8080/api/benchmark/health
 ```
 
 ## System Metrics
@@ -372,7 +379,7 @@ curl -X GET http://localhost:8080/api/benchmark/health
 ### Get Custom Metrics
 
 ```bash
-curl -X GET http://localhost:8080/metrics | jq .
+curl -H "Authorization: Bearer $TOKEN" -X GET http://localhost:8080/metrics | jq .
 ```
 
 ### Get Application Health
@@ -381,20 +388,10 @@ curl -X GET http://localhost:8080/metrics | jq .
 curl -X GET http://localhost:8080/actuator/health | jq .
 ```
 
-### Get Detailed Metrics
-
-```bash
-curl -X GET http://localhost:8080/actuator/metrics | jq .
-
-# Get specific metric
-curl -X GET http://localhost:8080/actuator/metrics/rate.limiter.requests | jq .
-```
-
 ### Get Prometheus Metrics
 
 ```bash
 curl -X GET http://localhost:8080/actuator/prometheus
-```
 ```
 
 ## Health and Monitoring
@@ -408,14 +405,7 @@ curl -X GET http://localhost:8080/actuator/health | jq .
 ### Metrics
 
 ```bash
-# Prometheus metrics
 curl -X GET http://localhost:8080/actuator/prometheus
-
-# JSON metrics
-curl -X GET http://localhost:8080/actuator/metrics | jq .
-
-# Specific metric
-curl -X GET http://localhost:8080/actuator/metrics/rate.limiter.requests | jq .
 ```
 
 ## Testing Scenarios
@@ -436,7 +426,7 @@ test_user() {
   for i in $(seq 1 $requests); do
     curl -s -X POST http://localhost:8080/api/ratelimit/check \
       -H "Content-Type: application/json" \
-      -d "{\"key\":\"user:$user_id\",\"tokens\":1}" | \
+      -d "{\"key\":\"user:$user_id\",\"tokens\":1, \"apiKey\": \"$API_KEY\"}" | \
       jq -r ".allowed" &
   done
 }
@@ -455,7 +445,7 @@ Test pattern-based configuration:
 
 ```bash
 # Set pattern for API endpoints
-curl -X POST http://localhost:8080/api/ratelimit/config/patterns/api:v1:* \
+curl -H "Authorization: Bearer $TOKEN" -X POST http://localhost:8080/api/ratelimit/config/patterns/api:v1:* \
   -H "Content-Type: application/json" \
   -d '{
     "capacity": 30,
@@ -469,7 +459,7 @@ for endpoint in "${endpoints[@]}"; do
   echo "Testing api:v1:$endpoint"
   curl -X POST http://localhost:8080/api/ratelimit/check \
     -H "Content-Type: application/json" \
-    -d "{\"key\":\"api:v1:$endpoint\",\"tokens\":1}" | jq .
+    -d "{\"key\":\"api:v1:$endpoint\",\"tokens\":1, \"apiKey\": \"$API_KEY\"}" | jq .
 done
 ```
 
@@ -481,7 +471,7 @@ Test various error conditions:
 # Invalid JSON
 curl -X POST http://localhost:8080/api/ratelimit/check \
   -H "Content-Type: application/json" \
-  -d '{"key": "test", invalid_json}'
+  -d '{"key": "test", "apiKey": "your-api-key", invalid_json}'
 
 # Missing required field
 curl -X POST http://localhost:8080/api/ratelimit/check \
@@ -495,6 +485,7 @@ curl -X POST http://localhost:8080/api/ratelimit/check \
   -H "Content-Type: application/json" \
   -d '{
     "key": "test",
+    "apiKey": "your-api-key",
     "tokens": 0
   }'
 ```
@@ -516,7 +507,7 @@ echo "=== SentinelFlow API Test Suite ==="
 echo "Test 1: Basic rate limit check"
 response=$(curl -s -X POST $BASE_URL/api/ratelimit/check \
   -H "Content-Type: application/json" \
-  -d '{"key":"test:basic","tokens":1}')
+  -d '{"key":"test:basic", "apiKey": "your-api-key","tokens":1}')
 echo "Response: $response"
 allowed=$(echo $response | jq -r '.allowed')
 if [ "$allowed" = "true" ]; then
@@ -528,7 +519,7 @@ echo ""
 
 # Test 2: Configuration management
 echo "Test 2: Get configuration"
-config=$(curl -s -X GET $BASE_URL/api/ratelimit/config)
+config=$(curl -H "Authorization: Bearer $TOKEN" -s -X GET $BASE_URL/api/ratelimit/config)
 echo "Current config: $config"
 echo ""
 
@@ -551,7 +542,7 @@ denied_count=0
 for i in {1..20}; do
   response=$(curl -s -X POST $BASE_URL/api/ratelimit/check \
     -H "Content-Type: application/json" \
-    -d '{"key":"test:behavior","tokens":1}')
+    -d '{"key":"test:behavior", "apiKey": "your-api-key","tokens":1}')
   
   allowed=$(echo $response | jq -r '.allowed')
   if [ "$allowed" = "true" ]; then
@@ -626,6 +617,6 @@ wrk -t4 -c100 -d30s --timeout 10s \
 Where `post_request.lua` contains:
 ```lua
 wrk.method = "POST"
-wrk.body   = '{"key":"wrk:test","tokens":1}'
+wrk.body   = '{"key":"wrk:test","tokens":1,"apiKey":"your-api-key"}'
 wrk.headers["Content-Type"] = "application/json"
 ```

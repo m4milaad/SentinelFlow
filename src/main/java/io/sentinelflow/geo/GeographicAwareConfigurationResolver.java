@@ -82,7 +82,7 @@ public class GeographicAwareConfigurationResolver extends ConfigurationResolver 
                            key, geoLocation.getCountryCode(), geographicConfig);
                 
                 // Cache the geographic configuration
-                geoConfigCache.put(cacheKey, geographicConfig);
+                cacheGeoConfig(cacheKey, geographicConfig);
                 return geographicConfig;
             }
         }
@@ -109,7 +109,7 @@ public class GeographicAwareConfigurationResolver extends ConfigurationResolver 
         
         RateLimitConfig geographicConfig = geographicConfigResolver.resolveGeographicConfig(key, geoLocation);
         if (geographicConfig != null) {
-            geoConfigCache.put(cacheKey, geographicConfig);
+            cacheGeoConfig(cacheKey, geographicConfig);
             return geographicConfig;
         }
         
@@ -129,6 +129,12 @@ public class GeographicAwareConfigurationResolver extends ConfigurationResolver 
     /**
      * Create a cache key for geographic configurations.
      */
+    private void cacheGeoConfig(String cacheKey, RateLimitConfig config) {
+        if (geoConfigCache.size() < 10_000) {
+            geoConfigCache.put(cacheKey, config);
+        }
+    }
+
     private String createGeoCacheKey(String key, GeoLocation geoLocation) {
         return String.format("geo:%s:%s:%s:%s", 
                 key, 

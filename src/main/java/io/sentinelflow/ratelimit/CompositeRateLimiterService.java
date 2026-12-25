@@ -3,12 +3,17 @@ package io.sentinelflow.ratelimit;
 import io.sentinelflow.models.CompositeRateLimitResponse;
 import io.sentinelflow.models.CompositeRateLimitResponse.ComponentResult;
 import io.sentinelflow.models.CompositeRateLimitResponse.CombinationResult;
+import jakarta.annotation.PreDestroy;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Service for handling composite rate limiting operations.
@@ -18,6 +23,9 @@ import java.util.Map;
 public class CompositeRateLimiterService {
     
     private final RateLimiterService rateLimiterService;
+    // Holds the component limiters when Redis is disabled
+    private final InMemoryRateLimiterBackend localBackend = new InMemoryRateLimiterBackend();
+    private SentinelFlowService distributedService;
     
     public CompositeRateLimiterService(RateLimiterService rateLimiterService) {
         this.rateLimiterService = rateLimiterService;
@@ -33,12 +41,30 @@ public class CompositeRateLimiterService {
             return createSimpleCompositeResponse(key, tokens, allowed);
         }
         
-        // Create rate limiters for each component
-        List<LimitComponent> components = createLimitComponents(key, config);
+        List<CompositeRateLimitConfig.LimitDefinition> limits = validateLimits(config.getLimits());
+        return distributedService != null
+            ? distributedService.withBackend(backend -> check(backend, key, tokens, config, limits))
+            : check(localBackend, key, tokens, config, limits);
+    }
+
+    @Autowired(required = false)
+    public void setDistributedService(SentinelFlowService distributedService) {
+        this.distributedService = distributedService;
+    }
+
+    @PreDestroy
+    void shutdown() {
+        localBackend.shutdown();
+    }
+
+    private CompositeRateLimitResponse check(RateLimiterBackend backend, String key, int tokens,
+                                             CompositeRateLimitConfig config,
+                                             List<CompositeRateLimitConfig.LimitDefinition> limits) {
+        List<LimitComponent> components = createLimitComponents(backend, key, limits);
         CompositeRateLimiter compositeRateLimiter = new CompositeRateLimiter(components, config.getCombinationLogic());
         
         // Collect component results before attempting consumption
-        Map<String, ComponentResult> componentResults = new HashMap<>();
+        Map<String, ComponentResult> componentResults = new LinkedHashMap<>();
         for (LimitComponent component : components) {
             int currentTokens = component.getCurrentTokens();
             boolean wouldAllow = currentTokens >= tokens;
@@ -66,47 +92,41 @@ public class CompositeRateLimiterService {
         );
     }
     
-    /**
-     * Create rate limiter components from configuration.
-     */
-    private List<LimitComponent> createLimitComponents(String baseKey, CompositeRateLimitConfig config) {
-        List<LimitComponent> components = new ArrayList<>();
-        
-        for (CompositeRateLimitConfig.LimitDefinition limitDef : config.getLimits()) {
-            RateLimiter rateLimiter = createRateLimiterFromDefinition(limitDef);
-            
-            LimitComponent component = new LimitComponent(
-                limitDef.getName(),
-                rateLimiter,
-                limitDef.getWeight(),
-                limitDef.getPriority(),
-                limitDef.getScope()
-            );
-            
-            components.add(component);
+    private List<CompositeRateLimitConfig.LimitDefinition> validateLimits(
+            List<CompositeRateLimitConfig.LimitDefinition> limits) {
+        if (limits == null || limits.isEmpty()) {
+            throw new IllegalArgumentException("compositeConfig needs at least one limit");
         }
-        
+        Set<String> names = new HashSet<>();
+        for (CompositeRateLimitConfig.LimitDefinition limit : limits) {
+            if (limit == null || limit.getName() == null || limit.getName().isBlank() || !names.add(limit.getName())) {
+                throw new IllegalArgumentException("Every limit in compositeConfig needs its own name");
+            }
+            if (limit.getCapacity() < 1 || limit.getRefillRate() < 1) {
+                throw new IllegalArgumentException("Capacity and refill rate must be at least 1: " + limit.getName());
+            }
+            if (limit.getAlgorithm() == RateLimitAlgorithm.COMPOSITE) {
+                throw new IllegalArgumentException("A composite limit cannot contain another composite");
+            }
+        }
+        return limits;
+    }
+
+    /**
+     * The backend keeps the state of each component under its own key, so it lasts across requests.
+     */
+    private List<LimitComponent> createLimitComponents(RateLimiterBackend backend, String baseKey,
+                                                       List<CompositeRateLimitConfig.LimitDefinition> limits) {
+        List<LimitComponent> components = new ArrayList<>();
+        for (CompositeRateLimitConfig.LimitDefinition limit : limits) {
+            RateLimiter rateLimiter = backend.getRateLimiter("composite:" + limit.getName() + ":" + baseKey,
+                new RateLimitConfig(limit.getCapacity(), limit.getRefillRate(), 60_000, limit.getAlgorithm()));
+            components.add(new LimitComponent(
+                limit.getName(), rateLimiter, limit.getWeight(), limit.getPriority(), limit.getScope()));
+        }
         return components;
     }
-    
-    /**
-     * Create rate limiter instance from limit definition.
-     */
-    private RateLimiter createRateLimiterFromDefinition(CompositeRateLimitConfig.LimitDefinition limitDef) {
-        switch (limitDef.getAlgorithm()) {
-            case TOKEN_BUCKET:
-                return new TokenBucket(limitDef.getCapacity(), limitDef.getRefillRate());
-            case SLIDING_WINDOW:
-                return new SlidingWindow(limitDef.getCapacity(), limitDef.getRefillRate());
-            case FIXED_WINDOW:
-                return new FixedWindow(limitDef.getCapacity(), limitDef.getRefillRate());
-            case LEAKY_BUCKET:
-                return new LeakyBucket(limitDef.getCapacity(), limitDef.getRefillRate());
-            default:
-                throw new IllegalArgumentException("Unsupported algorithm in composite: " + limitDef.getAlgorithm());
-        }
-    }
-    
+
     /**
      * Find which component caused the rate limiting.
      */

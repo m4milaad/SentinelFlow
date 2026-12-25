@@ -4,7 +4,6 @@ metadata:
   name: rate-limiter
   namespace: rate-limiter
 spec:
-  replicas: 3
   template:
     metadata:
       annotations:
@@ -35,7 +34,7 @@ spec:
         - name: SPRING_PROFILES_ACTIVE
           value: "production"
         - name: JAVA_OPTS
-          value: "-Xmx1g -Xms512m -XX:+UseG1GC -XX:MaxGCPauseMillis=100 -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/tmp -XX:+UseStringDeduplication -XX:+OptimizeStringConcat"
+          value: "-Xmx640m -Xms512m -XX:+UseG1GC -XX:MaxGCPauseMillis=100 -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/tmp -XX:+UseStringDeduplication -XX:+OptimizeStringConcat"
         resources:
           requests:
             memory: "512Mi"
@@ -61,7 +60,7 @@ spec:
           failureThreshold: 3
         startupProbe:
           httpGet:
-            path: /actuator/health
+            path: /actuator/health/liveness
             port: 8080
           initialDelaySeconds: 30
           periodSeconds: 10

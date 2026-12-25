@@ -92,6 +92,12 @@ public class GeographicRateLimitingConfiguration {
         }
 
         @Override
+        public boolean hasApplicableRule(io.sentinelflow.models.RateLimitRequest request, String sourceIP,
+                java.util.Map<String, String> headers) {
+            return false;
+        }
+
+        @Override
         public boolean hasGeographicRules(io.sentinelflow.models.GeoLocation geoLocation) {
             return false;
         }

@@ -1,7 +1,5 @@
 package io.sentinelflow.security.admin;
 
-import com.nimbusds.jose.JWSAlgorithm;
-import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Bean;
@@ -14,7 +12,11 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
+import org.springframework.security.oauth2.jwt.JwtClaimNames;
+import org.springframework.security.oauth2.jwt.JwtClaimValidator;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
@@ -22,14 +24,14 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.web.cors.CorsConfigurationSource;
 
-import javax.crypto.spec.SecretKeySpec;
-import java.nio.charset.StandardCharsets;
+import java.util.List;
+
 
 /**
  * Spring Security configuration for admin authentication.
  * <p>
- * Secures /admin/** endpoints with JWT bearer token authentication
- * while keeping all other endpoints (API, metrics, swagger) open.
+ * Reading configuration and metrics needs VIEWER, changing anything needs OPERATOR.
+ * Open: login, the rate limit check (which validates its own API key), health and docs.
  */
 @Configuration
 @EnableWebSecurity
@@ -55,12 +57,13 @@ public class AdminSecurityConfig {
             .sessionManagement(session -> session
                 .sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
-                // Login endpoint is public
-                .requestMatchers(HttpMethod.POST, "/admin/auth/token").permitAll()
-                // All other admin endpoints require authentication
-                .requestMatchers("/admin/**").authenticated()
-                // Everything else is open (preserves existing behavior)
-                .anyRequest().permitAll()
+                .requestMatchers(HttpMethod.POST, "/admin/auth/token", "/api/ratelimit/check").permitAll()
+                .requestMatchers("/actuator", "/actuator/health/**", "/actuator/info", "/actuator/prometheus",
+                    "/v3/api-docs/**", "/v3/api-docs.yaml", "/swagger-ui/**", "/swagger-ui.html", "/error").permitAll()
+                .requestMatchers("/admin/auth/whoami").authenticated()
+                .requestMatchers("/actuator/**").hasRole("SUPER_ADMIN")
+                .requestMatchers(HttpMethod.GET, "/admin/**", "/api/**", "/metrics/**").hasRole("VIEWER")
+                .anyRequest().hasRole("OPERATOR")
             )
             .oauth2ResourceServer(oauth2 -> oauth2
                 .jwt(jwt -> jwt
@@ -75,25 +78,15 @@ public class AdminSecurityConfig {
 
     @Bean
     public JwtDecoder jwtDecoder() {
-        String signingKey = properties.getJwt().getSigningKey();
-        if (signingKey == null || signingKey.isBlank()) {
-            throw new IllegalStateException(
-                "sentinel.security.admin.jwt.signing-key is required. " +
-                "Set ADMIN_JWT_SIGNING_KEY environment variable.");
-        }
-
-        byte[] keyBytes = signingKey.getBytes(StandardCharsets.UTF_8);
-        // Pad to 32 bytes minimum for HMAC-SHA256
-        if (keyBytes.length < 32) {
-            byte[] padded = new byte[32];
-            System.arraycopy(keyBytes, 0, padded, 0, keyBytes.length);
-            keyBytes = padded;
-        }
-
-        SecretKeySpec secretKey = new SecretKeySpec(keyBytes, "HmacSHA256");
-        return NimbusJwtDecoder.withSecretKey(secretKey)
+        AdminSecurityProperties.Jwt jwt = properties.getJwt();
+        NimbusJwtDecoder decoder = NimbusJwtDecoder.withSecretKey(jwt.secretKey())
             .macAlgorithm(MacAlgorithm.HS256)
             .build();
+        decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
+            JwtValidators.createDefaultWithIssuer(jwt.getIssuer()),
+            new JwtClaimValidator<List<String>>(JwtClaimNames.AUD,
+                audience -> audience != null && audience.contains(jwt.getAudience()))));
+        return decoder;
     }
 
     @Bean

@@ -65,10 +65,4 @@ export const dashboardShortcuts: KeyboardShortcut[] = [
     action: () => window.location.href = '/api-keys',
     description: 'Go to API Keys',
   },
-  {
-    key: '/',
-    ctrlKey: true,
-    action: () => console.log('Search activated'),
-    description: 'Search',
-  },
 ];

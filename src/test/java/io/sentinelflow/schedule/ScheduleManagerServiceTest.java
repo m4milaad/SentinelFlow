@@ -2,8 +2,10 @@ package io.sentinelflow.schedule;
 
 import io.sentinelflow.ratelimit.RateLimitAlgorithm;
 import io.sentinelflow.ratelimit.RateLimitConfig;
+import io.sentinelflow.storage.InMemorySharedStore;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.ObjectMapper;
 
 import java.time.Instant;
 import java.time.ZoneId;
@@ -17,11 +19,34 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 class ScheduleManagerServiceTest {
     
+    private final InMemorySharedStore store = new InMemorySharedStore();
     private ScheduleManagerService service;
     
     @BeforeEach
     void setUp() {
-        service = new ScheduleManagerService();
+        service = new ScheduleManagerService(store, new ObjectMapper());
+    }
+    
+    @Test
+    void schedulesSurviveARestartAndReachOtherInstances() {
+        RateLimitSchedule schedule = createTestSchedule("sale", ScheduleType.ONE_TIME);
+        schedule.setTimezone(ZoneId.of("Asia/Kolkata"));
+        schedule.setTransition(new TransitionConfig(5, 10));
+        service.createSchedule(schedule);
+        service.deactivateSchedule("sale");
+        
+        ScheduleManagerService other = new ScheduleManagerService(store, new ObjectMapper());
+        other.evaluateSchedules();
+        RateLimitSchedule loaded = other.getSchedule("sale");
+        assertEquals(schedule.getStartTime(), loaded.getStartTime());
+        assertEquals(schedule.getTimezone(), loaded.getTimezone());
+        assertEquals(schedule.getActiveLimits(), loaded.getActiveLimits());
+        assertEquals(10, loaded.getTransition().getRampDownMinutes());
+        assertFalse(loaded.isEnabled());
+        
+        service.deleteSchedule("sale");
+        other.evaluateSchedules();
+        assertNull(other.getSchedule("sale"));
     }
     
     @Test

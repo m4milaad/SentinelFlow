@@ -69,6 +69,7 @@ public class LeakyBucketTest {
         for (int i = 0; i < 10; i++) {
             assertTrue(leakyBucket.tryConsume(1), "Should accept request " + (i + 1));
         }
+        assertFalse(leakyBucket.tryConsume(1), "Bucket is full");
         
         // Next request should be rejected due to capacity
         // Note: synchronous interface approximates behavior, actual queuing happens in async mode

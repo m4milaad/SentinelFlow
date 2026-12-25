@@ -6,11 +6,13 @@ import io.sentinelflow.models.DefaultConfigRequest;
 import io.sentinelflow.ratelimit.ConfigurationResolver;
 import io.sentinelflow.ratelimit.RateLimiterConfiguration;
 import io.sentinelflow.ratelimit.RateLimiterService;
+import io.sentinelflow.ratelimit.SavedLimits;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -19,6 +21,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.util.HtmlUtils;
 
 /**
  * Controller for managing rate limiter configuration.
@@ -31,13 +34,16 @@ public class RateLimitConfigController {
     private final RateLimiterConfiguration configuration;
     private final ConfigurationResolver configurationResolver;
     private final RateLimiterService rateLimiterService;
+    private final SavedLimits savedLimits;
 
     public RateLimitConfigController(RateLimiterConfiguration configuration,
                                    ConfigurationResolver configurationResolver,
-                                   RateLimiterService rateLimiterService) {
+                                   RateLimiterService rateLimiterService,
+                                   SavedLimits savedLimits) {
         this.configuration = configuration;
         this.configurationResolver = configurationResolver;
         this.rateLimiterService = rateLimiterService;
+        this.savedLimits = savedLimits;
     }
 
     /**
@@ -55,6 +61,7 @@ public class RateLimitConfigController {
             configuration.getCapacity(),
             configuration.getRefillRate(),
             configuration.getCleanupIntervalMs(),
+            configuration.getAlgorithm(),
             configuration.getKeys(),
             configuration.getPatterns()
         );
@@ -67,9 +74,8 @@ public class RateLimitConfigController {
     @PostMapping("/keys/{key}")
     public ResponseEntity<String> updateKeyConfiguration(@PathVariable("key") String key,
                                                         @RequestBody RateLimiterConfiguration.KeyConfig keyConfig) {
-        configuration.putKey(key, keyConfig);
-        reloadConfiguration();
-        return ResponseEntity.ok("Configuration updated for key: " + key);
+        savedLimits.putKey(key, keyConfig);
+        return ResponseEntity.ok("Configuration updated for key: " + HtmlUtils.htmlEscape(key));
     }
 
     /**
@@ -78,26 +84,16 @@ public class RateLimitConfigController {
     @PostMapping("/patterns/{pattern}")
     public ResponseEntity<String> updatePatternConfiguration(@PathVariable("pattern") String pattern,
                                                             @RequestBody RateLimiterConfiguration.KeyConfig keyConfig) {
-        configuration.putPattern(pattern, keyConfig);
-        reloadConfiguration();
-        return ResponseEntity.ok("Configuration updated for pattern: " + pattern);
+        savedLimits.putPattern(pattern, keyConfig);
+        return ResponseEntity.ok("Configuration updated for pattern: " + HtmlUtils.htmlEscape(pattern));
     }
 
     /**
      * Update default configuration.
      */
     @PostMapping("/default")
-    public ResponseEntity<String> updateDefaultConfiguration(@RequestBody DefaultConfigRequest request) {
-        if (request.getCapacity() != null) {
-            configuration.setCapacity(request.getCapacity());
-        }
-        if (request.getRefillRate() != null) {
-            configuration.setRefillRate(request.getRefillRate());
-        }
-        if (request.getCleanupIntervalMs() != null) {
-            configuration.setCleanupIntervalMs(request.getCleanupIntervalMs());
-        }
-        reloadConfiguration();
+    public ResponseEntity<String> updateDefaultConfiguration(@Valid @RequestBody DefaultConfigRequest request) {
+        savedLimits.changeDefault(request);
         return ResponseEntity.ok("Default configuration updated");
     }
 
@@ -106,9 +102,8 @@ public class RateLimitConfigController {
      */
     @DeleteMapping("/keys/{key}")
     public ResponseEntity<String> removeKeyConfiguration(@PathVariable("key") String key) {
-        configuration.removeKey(key);
-        reloadConfiguration();
-        return ResponseEntity.ok("Configuration removed for key: " + key);
+        savedLimits.removeKey(key);
+        return ResponseEntity.ok("Configuration removed for key: " + HtmlUtils.htmlEscape(key));
     }
 
     /**
@@ -116,9 +111,8 @@ public class RateLimitConfigController {
      */
     @DeleteMapping("/patterns/{pattern}")
     public ResponseEntity<String> removePatternConfiguration(@PathVariable("pattern") String pattern) {
-        configuration.removePattern(pattern);
-        reloadConfiguration();
-        return ResponseEntity.ok("Configuration removed for pattern: " + pattern);
+        savedLimits.removePattern(pattern);
+        return ResponseEntity.ok("Configuration removed for pattern: " + HtmlUtils.htmlEscape(pattern));
     }
 
     /**

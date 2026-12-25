@@ -5,6 +5,60 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Upgrade notes
+- **Java 25 is required** to run the JAR or build from source. The Docker image brings its own.
+- **Set `API_KEYS`, `ADMIN_PASSWORD` and `ADMIN_JWT_SIGNING_KEY`.** The built-in demo API keys, admin accounts and signing key are gone. The `production` profile refuses to start without them.
+- All management endpoints (`/api/**` except `/api/ratelimit/check`, and `/metrics`) now need an admin token.
+- Limits now count per key. Before, the caller's IP address was silently part of the key, so each address had its own limit.
+- `X-Forwarded-For` is ignored unless `server.forward-headers-strategy=native` is set.
+- Redis key names changed, so all counters start at zero once after the upgrade.
+- Abuse blocking and the demo geographic rules are off by default.
+- Kubernetes: secrets come from `k8s/environments/prod/secrets.env`; Redis now needs a password.
+- The Kubernetes Redis now uses `volatile-lru`. API keys and history are stored in Redis, `allkeys-lru` could delete them.
+- The latest 10,000 checks are logged with the caller address. Set `ACCESS_LOG_MAX_ENTRIES=0` to turn that off.
+
+### New management features
+- API keys: create, regenerate, disable and delete under `/admin/api-keys`, access log under `/admin/access-log`. Keys from `API_KEYS` still work.
+- Load tests over HTTP under `/api/load-tests`: patterns, timeout, headers, algorithm, stop, saved setups. `/api/benchmark/run` is unchanged.
+- Traffic history of 70 days, custom periods, exports and scheduled reports under `/api/analytics`.
+- Limits can be imported from and exported to CSV, or added from a template.
+- Limits and schedules changed while the server runs are saved in Redis: they survive a restart and reach every instance within 5 seconds. Saved limits win over `application.properties`.
+
+### Added
+- Limits are shared between instances through Redis for all five algorithms. When Redis fails, each instance limits in its own memory and goes back to Redis once it recovers.
+- Login page in the dashboard. Limit of 10 admin logins per minute and address.
+- Default algorithm can be read and changed through `/api/ratelimit/config`.
+
+### Changed
+- Schedules now include their limits when read (`limits`, `fallbackLimits`, `transition`), so editing one in the dashboard keeps them. Updating a paused schedule no longer resumes it.
+- New dashboard design: dark by default, page search with `Ctrl K`, works on phones. Traffic charts now show requests per second instead of running totals.
+- Every number and button in the dashboard is backed by the server. Invented access logs, response times and analytics are gone.
+- Upgraded to **Java 25**, **Spring Boot 4.2.1** and springdoc 3.3.1.
+- Upgraded the dashboard to React 19, Vite 8, TypeScript 6, Tailwind 4, Recharts 3 and zod 4, and removed 20 unused packages.
+- New logo.
+- API documentation is off in the `production` profile.
+- When several patterns match a key, the longest one wins.
+
+### Fixed
+- `/api/ratelimit/check` never used Redis: every instance allowed the full limit.
+- Leaky bucket and composite limits in `/check` did not limit anything.
+- Manual overrides and adaptive limits were shown but not enforced.
+- Changing a limit gave every key its full quota back.
+- The adaptive status and override endpoints always returned 400, and creating a geographic rule always returned 500.
+- A geographic rule was charged twice or not enforced for pattern keys.
+- Schedules with a lower priority replaced those with a higher one.
+- A sudden spike raised its own baseline, so abuse detection never triggered.
+- Memory grew with every new key in several caches and metrics.
+- Prometheus counters were exported as gauges.
+- Documented pattern properties such as `ratelimiter.patterns.user:*` never matched; they need brackets: `ratelimiter.patterns.[user\:*]`.
+- A server kept trying the old address for up to 10 minutes when Redis came back with a new one.
+- A new schedule or emergency limit took up to a minute to apply, now 5 seconds.
+- Without Redis, Docker marked the running service as unhealthy and new Kubernetes pods did not start.
+- Neither Kubernetes overlay could be built. `deploy.sh` ignored `IMAGE_TAG=...` after the environment name and deleted `/tmp/*.yaml`.
+- Dashboard: "Update Defaults" reported success without saving.
+
 ## [1.4.0] - 2026-09-05
 
 ### Changed

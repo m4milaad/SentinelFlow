@@ -17,21 +17,23 @@ data:
     server.shutdown=graceful
     server.tomcat.threads.max=200
     server.tomcat.connection-timeout=20000
+    # Take the caller's address from the ingress controller. Only private proxy addresses are trusted.
+    server.forward-headers-strategy=native
     
     # Redis Configuration
-    spring.redis.host=redis-service
-    spring.redis.port=6379
-    spring.redis.database=0
-    spring.redis.timeout=2000ms
-    spring.redis.connect-timeout=2000ms
+    spring.data.redis.host=redis-service
+    spring.data.redis.port=6379
+    spring.data.redis.database=0
+    spring.data.redis.timeout=2000ms
+    spring.data.redis.connect-timeout=2000ms
     
     # Redis Connection Pool
-    spring.redis.lettuce.pool.enabled=true
-    spring.redis.lettuce.pool.max-active=20
-    spring.redis.lettuce.pool.max-idle=10
-    spring.redis.lettuce.pool.min-idle=5
-    spring.redis.lettuce.pool.max-wait=5000ms
-    spring.redis.lettuce.pool.time-between-eviction-runs=30s
+    spring.data.redis.lettuce.pool.enabled=true
+    spring.data.redis.lettuce.pool.max-active=20
+    spring.data.redis.lettuce.pool.max-idle=10
+    spring.data.redis.lettuce.pool.min-idle=5
+    spring.data.redis.lettuce.pool.max-wait=5000ms
+    spring.data.redis.lettuce.pool.time-between-eviction-runs=30s
     
     # Rate Limiter Configuration
     ratelimiter.capacity=10
@@ -39,11 +41,10 @@ data:
     ratelimiter.cleanupIntervalMs=60000
     
     # Actuator Configuration
-    management.endpoints.web.exposure.include=health,metrics,prometheus,info
+    management.endpoints.web.exposure.include=health,prometheus,info
     management.endpoint.health.show-details=when-authorized
     management.endpoint.health.probes.enabled=true
     management.health.redis.enabled=true
-    management.metrics.export.prometheus.enabled=true
     
     # Logging Configuration
     logging.level.io.sentinelflow=INFO

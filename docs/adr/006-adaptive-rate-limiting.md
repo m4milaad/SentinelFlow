@@ -1,4 +1,4 @@
-# ADR-006: Adaptive Rate Limiting with Machine Learning
+# ADR-006: Adaptive Rate Limiting
 
 ## Status
 Accepted
@@ -18,7 +18,7 @@ Modern distributed systems experience:
 - Unpredictable anomalies (sudden spikes, attacks)
 
 ## Decision
-We have implemented a machine learning-driven adaptive rate limiting system that automatically adjusts rate limits based on multiple signals:
+We have implemented a rule-based adaptive rate limiting system that automatically adjusts rate limits based on multiple signals:
 
 ### Phase 1: Rule-Based Adaptive System (Current)
 A foundational system using statistical analysis and heuristic rules:
@@ -104,7 +104,7 @@ Advanced capabilities to be added:
 ### Negative
 - **Complexity**: Additional components to maintain
 - **Memory Usage**: Traffic history stored per key (~100MB baseline)
-- **Processing Overhead**: ~1ms for ML inference, 5-minute evaluations
+- **Processing Overhead**: ~1ms for evaluation, 5-minute evaluations
 - **Learning Period**: Requires 30 days for full historical analysis
 - **Configuration**: More settings to tune
 
@@ -131,14 +131,14 @@ ratelimiter.adaptive.min-data-points=1000
 1. Traffic events recorded during rate limit checks
 2. Scheduled evaluation every 5 minutes
 3. Multi-signal analysis (traffic, system, behavior, anomalies)
-4. ML model generates adaptation decision
+4. The rules generate adaptation decision
 5. Safety constraints applied
 6. New limits stored and applied
 7. Reasoning logged for observability
 
 ### Performance Impact
 - **Rate Limit Check**: +0.1ms (traffic recording)
-- **ML Inference**: <1ms per key
+- **Evaluation**: <1ms per key
 - **Evaluation Cycle**: ~100ms for all active keys
 - **Memory**: ~100MB baseline + ~1KB per active key
 

@@ -49,8 +49,8 @@ Validates that the pipeline configuration is correct and all required tools are 
 ## Docker Image
 
 The pipeline builds multi-stage Docker images with:
-- Build stage using `eclipse-temurin:21-jdk`
-- Runtime stage using `eclipse-temurin:21-jre`
+- Build stage using `eclipse-temurin:25-jdk`
+- Runtime stage using `eclipse-temurin:25-jre`
 - Non-root user for security
 - Health check configuration
 - Optimized JVM settings for containers

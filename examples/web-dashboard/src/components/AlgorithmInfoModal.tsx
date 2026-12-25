@@ -6,7 +6,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Badge } from "@/components/ui/badge";
 
 interface AlgorithmInfo {
   name: string;
@@ -154,7 +153,6 @@ export function AlgorithmInfoModal({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             {info.name}
-            <Badge variant="outline">{info.complexity}</Badge>
           </DialogTitle>
           <DialogDescription>{info.description}</DialogDescription>
         </DialogHeader>
@@ -162,7 +160,7 @@ export function AlgorithmInfoModal({
         <ScrollArea className="max-h-[calc(90vh-8rem)] pr-4">
           <div className="space-y-6">
             <div>
-              <h4 className="font-semibold mb-3 text-foreground">How It Works</h4>
+              <h4 className="font-semibold mb-3 text-foreground">How it works</h4>
               <ol className="list-decimal list-inside space-y-2 text-sm text-muted-foreground">
                 {info.howItWorks.map((step, index) => (
                   <li key={index}>{step}</li>
@@ -173,12 +171,12 @@ export function AlgorithmInfoModal({
             <div className="grid md:grid-cols-2 gap-6">
               <div>
                 <h4 className="font-semibold mb-3 text-foreground flex items-center gap-2">
-                  <span className="text-green-600">✓</span> Advantages
+                  Advantages
                 </h4>
                 <ul className="space-y-2 text-sm text-muted-foreground">
                   {info.pros.map((pro, index) => (
                     <li key={index} className="flex gap-2">
-                      <span className="text-green-600 flex-shrink-0">•</span>
+                      <span className="flex-shrink-0">•</span>
                       <span>{pro}</span>
                     </li>
                   ))}
@@ -187,12 +185,12 @@ export function AlgorithmInfoModal({
 
               <div>
                 <h4 className="font-semibold mb-3 text-foreground flex items-center gap-2">
-                  <span className="text-red-600">✗</span> Disadvantages
+                  Disadvantages
                 </h4>
                 <ul className="space-y-2 text-sm text-muted-foreground">
                   {info.cons.map((con, index) => (
                     <li key={index} className="flex gap-2">
-                      <span className="text-red-600 flex-shrink-0">•</span>
+                      <span className="flex-shrink-0">•</span>
                       <span>{con}</span>
                     </li>
                   ))}
@@ -201,11 +199,11 @@ export function AlgorithmInfoModal({
             </div>
 
             <div>
-              <h4 className="font-semibold mb-3 text-foreground">Best For</h4>
+              <h4 className="font-semibold mb-3 text-foreground">Good for</h4>
               <ul className="space-y-2 text-sm text-muted-foreground">
                 {info.bestFor.map((use, index) => (
                   <li key={index} className="flex gap-2">
-                    <span className="text-primary flex-shrink-0">→</span>
+                    <span className="flex-shrink-0">•</span>
                     <span>{use}</span>
                   </li>
                 ))}

@@ -6,6 +6,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.function.IntFunction;
 import java.util.stream.Collectors;
 
 /**
@@ -35,8 +36,21 @@ public class CompositeRateLimiter implements RateLimiter {
         }
     }
     
+    /**
+     * The COMPOSITE algorithm without a custom definition: a token bucket plus a one second
+     * window of half the capacity, so a full bucket cannot be emptied in a single burst.
+     */
+    static CompositeRateLimiter standard(int capacity, RateLimiter tokenBucket, IntFunction<RateLimiter> slidingWindow) {
+        return new CompositeRateLimiter(List.of(
+            new LimitComponent("token_bucket", tokenBucket, 1.0, 1, "PRIMARY"),
+            new LimitComponent("sliding_window", slidingWindow.apply(Math.max(1, capacity / 2)), 1.0, 2, "SECONDARY")
+        ), CombinationLogic.ALL_MUST_PASS);
+    }
+
+    // shortcut: components are checked, then consumed. Two instances sharing Redis can both pass the check, so a
+    // refused request may still use tokens of one component. Move to one Lua script if that matters.
     @Override
-    public boolean tryConsume(int tokens) {
+    public synchronized boolean tryConsume(int tokens) {
         switch (combinationLogic) {
             case ALL_MUST_PASS:
                 return tryConsumeAllMustPass(tokens);
@@ -58,11 +72,8 @@ public class CompositeRateLimiter implements RateLimiter {
      */
     private boolean tryConsumeAllMustPass(int tokens) {
         // First, check if all would allow without consuming
-        for (LimitComponent component : components) {
-            // Create a test consumption to check availability without side effects
-            if (!wouldAllow(component, tokens)) {
-                return false;
-            }
+        if (!allWouldAllow(tokens)) {
+            return false;
         }
         
         // If all would allow, consume from all
@@ -124,6 +135,9 @@ public class CompositeRateLimiter implements RateLimiter {
      * HIERARCHICAL_AND: Check components in hierarchical order (by scope).
      */
     private boolean tryConsumeHierarchical(int tokens) {
+        if (!allWouldAllow(tokens)) {
+            return false;
+        }
         // Group by scope and process in order: USER -> TENANT -> GLOBAL
         Map<String, List<LimitComponent>> scopeGroups = components.stream()
                 .collect(Collectors.groupingBy(c -> c.getScope() != null ? c.getScope() : "GLOBAL"));
@@ -159,6 +173,9 @@ public class CompositeRateLimiter implements RateLimiter {
      * PRIORITY_BASED: Check highest priority components first, fail fast.
      */
     private boolean tryConsumePriorityBased(int tokens) {
+        if (!allWouldAllow(tokens)) {
+            return false;
+        }
         // Components are already sorted by priority (highest first)
         for (LimitComponent component : components) {
             if (!component.tryConsume(tokens)) {
@@ -168,6 +185,11 @@ public class CompositeRateLimiter implements RateLimiter {
         return true;
     }
     
+    /** Checked up front so a refused request does not use up the components that would have passed. */
+    private boolean allWouldAllow(int tokens) {
+        return components.stream().allMatch(component -> wouldAllow(component, tokens));
+    }
+
     /**
      * Check if a component would allow the request without consuming tokens.
      * This is a simple heuristic based on available tokens.

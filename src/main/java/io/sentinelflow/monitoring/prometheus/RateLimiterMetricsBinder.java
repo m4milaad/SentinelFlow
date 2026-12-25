@@ -2,6 +2,7 @@ package io.sentinelflow.monitoring.prometheus;
 
 import io.sentinelflow.monitoring.MetricsService;
 import io.sentinelflow.ratelimit.RateLimiterService;
+import io.micrometer.core.instrument.FunctionCounter;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.binder.MeterBinder;
@@ -32,14 +33,14 @@ public class RateLimiterMetricsBinder implements MeterBinder {
             .description("Number of currently active rate limiting keys")
             .register(registry);
 
-        // Gauge: total allowed requests (from MetricsService counters)
-        Gauge.builder("sentinel_requests_allowed_total", metricsService,
+        // Counter: total allowed requests (from MetricsService counters)
+        FunctionCounter.builder("sentinel_requests_allowed_total", metricsService,
                 ms -> ms.getMetrics().getTotalAllowedRequests())
             .description("Total number of allowed requests")
             .register(registry);
 
-        // Gauge: total denied requests
-        Gauge.builder("sentinel_requests_denied_total", metricsService,
+        // Counter: total denied requests
+        FunctionCounter.builder("sentinel_requests_denied_total", metricsService,
                 ms -> ms.getMetrics().getTotalDeniedRequests())
             .description("Total number of denied/rate-limited requests")
             .register(registry);

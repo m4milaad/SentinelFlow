@@ -5,10 +5,12 @@ import io.sentinelflow.ratelimit.CompositeRateLimitConfig;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import java.util.Map;
 
 public class RateLimitRequest {
     @NotBlank(message = "Key cannot be blank")
+    @Size(max = 512, message = "Key must be at most 512 characters")
     private String key;
     
     @NotNull(message = "Tokens must be specified")

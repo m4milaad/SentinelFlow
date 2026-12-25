@@ -12,6 +12,7 @@ curl -X POST http://localhost:8080/api/ratelimit/check \
   -H "Content-Type: application/json" \
   -d '{
     "key": "enterprise:customer:123",
+    "apiKey": "your-api-key",
     "tokens": 1,
     "algorithm": "COMPOSITE",
     "compositeConfig": {
@@ -48,6 +49,7 @@ curl -X POST http://localhost:8080/api/ratelimit/check \
   -H "Content-Type: application/json" \
   -d '{
     "key": "user:john_doe",
+    "apiKey": "your-api-key",
     "tokens": 5,
     "algorithm": "COMPOSITE",
     "compositeConfig": {

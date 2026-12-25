@@ -23,6 +23,11 @@ public interface RateLimiterBackend {
     boolean isAvailable();
     
     /**
+     * Forget the state of one key.
+     */
+    void remove(String key);
+
+    /**
      * Clear all rate limiters (for testing/management).
      */
     void clear();

@@ -1,13 +1,13 @@
-import { lazy, Suspense } from "react";
-import { Toaster } from "@/components/ui/toaster";
+import { lazy, Suspense, useSyncExternalStore } from "react";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ThemeProvider } from "next-themes";
 import { useLocation } from "@/lib/router";
 import { AppProvider } from "./contexts/AppContext";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { DashboardLayout } from "./components/layout/DashboardLayout";
+import { getToken, onTokenChange } from "./services/rateLimiterApi";
+import Login from "./pages/Login";
 const Dashboard = lazy(() => import("./pages/Dashboard"));
 const Algorithms = lazy(() => import("./pages/Algorithms"));
 const Configuration = lazy(() => import("./pages/Configuration"));
@@ -17,16 +17,6 @@ const Analytics = lazy(() => import("./pages/Analytics"));
 const ApiKeys = lazy(() => import("./pages/ApiKeys"));
 const Adaptive = lazy(() => import("./pages/Adaptive"));
 const NotFound = lazy(() => import("./pages/NotFound"));
-
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      refetchOnWindowFocus: false,
-      retry: 3,
-      staleTime: 30000,
-    },
-  },
-});
 
 const routes = {
   "/": Dashboard,
@@ -56,19 +46,28 @@ const AppRoute = () => {
   );
 };
 
+const LoggedInApp = () => {
+  const token = useSyncExternalStore(onTokenChange, getToken);
+
+  if (!token) {
+    return <Login />;
+  }
+  return (
+    <AppProvider>
+      <TooltipProvider>
+        <Sonner />
+        <AppRoute />
+      </TooltipProvider>
+    </AppProvider>
+  );
+};
+
 const App = () => (
   <ErrorBoundary>
-    <QueryClientProvider client={queryClient}>
-      <ThemeProvider attribute="class" defaultTheme="light" enableSystem>
-        <AppProvider>
-          <TooltipProvider>
-            <Toaster />
-            <Sonner />
-            <AppRoute />
-          </TooltipProvider>
-        </AppProvider>
-      </ThemeProvider>
-    </QueryClientProvider>
+    {/* React 19 warns about the theme script, which never runs in a client-rendered app */}
+    <ThemeProvider attribute="class" defaultTheme="dark" enableSystem scriptProps={{ type: "application/json" }}>
+      <LoggedInApp />
+    </ThemeProvider>
   </ErrorBoundary>
 );
 

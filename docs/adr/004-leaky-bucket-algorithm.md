@@ -3,6 +3,10 @@
 ## Status
 Accepted
 
+> **Note**: `/api/ratelimit/check` answers at once and never queues. It uses the bucket as a meter: the level rises with
+> each accepted request and drains at the leak rate. Queuing as described below is only available to Java code through
+> `LeakyBucket.enqueueRequest()`.
+
 ## Context
 
 While Token Bucket, Sliding Window, and Fixed Window algorithms handle most rate limiting scenarios effectively, there are specific use cases requiring **traffic shaping** with constant output rates:

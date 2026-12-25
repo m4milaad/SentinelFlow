@@ -4,10 +4,10 @@ import io.sentinelflow.models.AdminKeyStats;
 import io.sentinelflow.models.AdminKeysResponse;
 import io.sentinelflow.models.AdminLimitRequest;
 import io.sentinelflow.models.AdminLimitResponse;
-import io.sentinelflow.ratelimit.ConfigurationResolver;
 import io.sentinelflow.ratelimit.RateLimitConfig;
 import io.sentinelflow.ratelimit.RateLimiterConfiguration;
 import io.sentinelflow.ratelimit.RateLimiterService;
+import io.sentinelflow.ratelimit.SavedLimits;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -24,6 +24,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.util.HtmlUtils;
 
 import jakarta.validation.Valid;
 import java.util.List;
@@ -39,15 +40,12 @@ import java.util.stream.Collectors;
 public class AdminController {
 
     private final RateLimiterService rateLimiterService;
-    private final RateLimiterConfiguration configuration;
-    private final ConfigurationResolver configurationResolver;
+    private final SavedLimits savedLimits;
 
     public AdminController(RateLimiterService rateLimiterService,
-                          RateLimiterConfiguration configuration,
-                          ConfigurationResolver configurationResolver) {
+                          SavedLimits savedLimits) {
         this.rateLimiterService = rateLimiterService;
-        this.configuration = configuration;
-        this.configurationResolver = configurationResolver;
+        this.savedLimits = savedLimits;
     }
 
     /**
@@ -110,11 +108,10 @@ public class AdminController {
         keyConfig.setAlgorithm(request.getAlgorithm() != null ? request.getAlgorithm() : io.sentinelflow.ratelimit.RateLimitAlgorithm.TOKEN_BUCKET);
 
         // Update configuration
-        configuration.putKey(key, keyConfig);
+        savedLimits.putKey(key, keyConfig);
         
         // Clear existing bucket to apply new configuration
         rateLimiterService.removeKey(key);
-        configurationResolver.clearCache();
 
         // Return updated configuration
         RateLimitConfig config = rateLimiterService.getKeyConfiguration(key);
@@ -146,16 +143,13 @@ public class AdminController {
             @Parameter(description = "Rate limiting key", required = true, example = "user:123")
             @PathVariable("key") String key) {
         // Remove from configuration
-        boolean configRemoved = configuration.removeKey(key) != null;
+        boolean configRemoved = savedLimits.removeKey(key);
         
         // Remove active bucket
         boolean bucketRemoved = rateLimiterService.removeKey(key);
-        
-        // Clear cache
-        configurationResolver.clearCache();
 
         if (configRemoved || bucketRemoved) {
-            return ResponseEntity.ok("Limits removed for key: " + key);
+            return ResponseEntity.ok("Limits removed for key: " + HtmlUtils.htmlEscape(key));
         } else {
             return ResponseEntity.notFound().build();
         }

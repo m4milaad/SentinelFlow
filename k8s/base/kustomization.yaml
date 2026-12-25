@@ -1,0 +1,12 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Each environment adds its own rate-limiter-secrets. backup-cronjob.yaml is not included:
+# it needs the backup-tools image and a backup-scripts ConfigMap made from scripts/backup.
+resources:
+- namespace.yaml
+- configmap.yaml
+- rbac.yaml
+- redis.yaml
+- deployment.yaml
+- ingress.yaml

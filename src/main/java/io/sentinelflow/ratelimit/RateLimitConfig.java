@@ -1,5 +1,8 @@
 package io.sentinelflow.ratelimit;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
+import com.fasterxml.jackson.annotation.JsonProperty;
+
 /**
  * Configuration for rate limiting parameters.
  */
@@ -22,6 +25,15 @@ public class RateLimitConfig {
 
     public RateLimitConfig(int capacity, int refillRate) {
         this(capacity, refillRate, 60000); // Default 60s cleanup interval
+    }
+
+    @JsonCreator
+    static RateLimitConfig fromJson(@JsonProperty("capacity") int capacity,
+                                    @JsonProperty("refillRate") int refillRate,
+                                    @JsonProperty("cleanupIntervalMs") Long cleanupIntervalMs,
+                                    @JsonProperty("algorithm") RateLimitAlgorithm algorithm) {
+        return new RateLimitConfig(capacity, refillRate, cleanupIntervalMs != null ? cleanupIntervalMs : 60000,
+            algorithm != null ? algorithm : RateLimitAlgorithm.TOKEN_BUCKET);
     }
 
     public int getCapacity() {

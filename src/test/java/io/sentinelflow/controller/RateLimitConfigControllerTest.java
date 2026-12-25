@@ -4,6 +4,7 @@ import io.sentinelflow.models.DefaultConfigRequest;
 import io.sentinelflow.ratelimit.ConfigurationResolver;
 import io.sentinelflow.ratelimit.RateLimiterConfiguration;
 import io.sentinelflow.ratelimit.RateLimiterService;
+import io.sentinelflow.ratelimit.SavedLimits;
 import io.sentinelflow.config.SecurityConfiguration;
 import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
@@ -56,6 +57,11 @@ public class RateLimitConfigControllerTest {
         @Bean
         public ConfigurationResolver configurationResolver() {
             return mock(ConfigurationResolver.class);
+        }
+
+        @Bean
+        public SavedLimits savedLimits() {
+            return mock(SavedLimits.class);
         }
 
         @Bean

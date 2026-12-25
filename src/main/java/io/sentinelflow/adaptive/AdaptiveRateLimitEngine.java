@@ -13,6 +13,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Main adaptive rate limiting engine that coordinates all components
@@ -34,7 +35,8 @@ public class AdaptiveRateLimitEngine {
     private final Map<String, AdaptationOverride> manualOverrides = new ConcurrentHashMap<>();
     
     // Track active keys that need evaluation
-    private final Set<String> trackedKeys = ConcurrentHashMap.newKeySet();
+    private final Map<String, Long> trackedKeys = new ConcurrentHashMap<>(); // key -> last request time
+    private static final long IDLE_MS = TimeUnit.HOURS.toMillis(1);
     
     // Configuration
     private final boolean enabled;
@@ -51,7 +53,7 @@ public class AdaptiveRateLimitEngine {
             AnomalyDetector anomalyDetector,
             AdaptiveMLModel adaptiveModel,
             ConfigurationResolver configurationResolver,
-            @Value("${ratelimiter.adaptive.enabled:true}") boolean enabled,
+            @Value("${ratelimiter.adaptive.enabled:false}") boolean enabled,
             @Value("${ratelimiter.adaptive.evaluation-interval-ms:300000}") long evaluationIntervalMs,
             @Value("${ratelimiter.adaptive.min-confidence-threshold:0.7}") double minConfidenceThreshold,
             @Value("${ratelimiter.adaptive.max-adjustment-factor:2.0}") double maxAdjustmentFactor,
@@ -85,6 +87,7 @@ public class AdaptiveRateLimitEngine {
         }
         
         logger.debug("Starting adaptive evaluation cycle");
+        forgetIdleKeys();
         
         // Get all active keys (would need to integrate with RateLimiterService)
         Set<String> activeKeys = getActiveKeys();
@@ -97,6 +100,8 @@ public class AdaptiveRateLimitEngine {
                 if (decision.shouldAdapt() && decision.getConfidence() >= minConfidenceThreshold) {
                     applyAdaptation(key, decision);
                     adaptedCount++;
+                } else {
+                    adaptedLimits.remove(key); // back to the configured limits
                 }
             } catch (Exception e) {
                 logger.error("Error evaluating adaptation for key: {}", key, e);
@@ -108,6 +113,38 @@ public class AdaptiveRateLimitEngine {
         }
     }
     
+    private void forgetIdleKeys() {
+        long cutoff = System.currentTimeMillis() - IDLE_MS;
+        trackedKeys.forEach((key, lastRequest) -> {
+            if (lastRequest < cutoff && trackedKeys.remove(key, lastRequest)) {
+                adaptedLimits.remove(key);
+                trafficAnalyzer.forget(key);
+                behaviorModeler.forget(key);
+            }
+        });
+    }
+
+    /**
+     * The limits to enforce for a key: manual override, else adapted limits, else {@code config} unchanged.
+     */
+    public RateLimitConfig applyTo(String key, RateLimitConfig config) {
+        AdaptationOverride override = manualOverrides.get(key);
+        if (override != null) {
+            return withLimits(config, override.capacity, override.refillRate);
+        }
+        AdaptedLimits adapted = adaptedLimits.get(key);
+        // Ignore an adaptation that was made for limits that have been reconfigured since
+        if (adapted != null && adapted.originalCapacity == config.getCapacity()
+                && adapted.originalRefillRate == config.getRefillRate()) {
+            return withLimits(config, adapted.adaptedCapacity, adapted.adaptedRefillRate);
+        }
+        return config;
+    }
+
+    private RateLimitConfig withLimits(RateLimitConfig config, int capacity, int refillRate) {
+        return new RateLimitConfig(capacity, refillRate, config.getCleanupIntervalMs(), config.getAlgorithm());
+    }
+
     /**
      * Generate adaptation decision for a key
      */
@@ -131,7 +168,7 @@ public class AdaptiveRateLimitEngine {
         UserBehavior behavior = behaviorModeler.getCurrentBehavior(key);
         AnomalyScore anomaly = anomalyDetector.detectAnomalies(key);
         
-        // Use ML model to generate decision
+        // Rule-based decision
         return adaptiveModel.predict(pattern, health, behavior, anomaly, 
                                      currentConfig.getCapacity(), 
                                      currentConfig.getRefillRate());
@@ -146,9 +183,9 @@ public class AdaptiveRateLimitEngine {
         
         // Apply safety constraints
         int newCapacity = enforceConstraints(decision.getRecommendedCapacity(), 
-                                            originalConfig.getCapacity());
+                                            originalConfig.getCapacity(), minCapacity);
         int newRefillRate = enforceConstraints(decision.getRecommendedRefillRate(), 
-                                              originalConfig.getRefillRate());
+                                              originalConfig.getRefillRate(), 1);
         
         // Store adapted limits
         AdaptedLimits adapted = new AdaptedLimits(
@@ -171,21 +208,15 @@ public class AdaptiveRateLimitEngine {
     }
     
     /**
-     * Enforce safety constraints on adapted values
+     * Keep a recommendation within maxAdjustmentFactor of the original and within the absolute bounds.
+     * The bounds never move a limit past its original value, so "reduce" can never end up raising it.
      */
-    private int enforceConstraints(int recommendedValue, int originalValue) {
-        // Enforce min/max capacity
-        int constrained = Math.max(minCapacity, Math.min(maxCapacity, recommendedValue));
-        
-        // Enforce max adjustment factor
-        int maxAllowed = (int) (originalValue * maxAdjustmentFactor);
-        int minAllowed = (int) (originalValue / maxAdjustmentFactor);
-        
-        constrained = Math.max(minAllowed, Math.min(maxAllowed, constrained));
-        
-        return constrained;
+    private int enforceConstraints(int recommendedValue, int originalValue, int floor) {
+        int lowest = Math.max(Math.min(floor, originalValue), (int) (originalValue / maxAdjustmentFactor));
+        int highest = Math.max(originalValue, (int) Math.min(maxCapacity, originalValue * maxAdjustmentFactor));
+        return Math.max(lowest, Math.min(highest, recommendedValue));
     }
-    
+
     /**
      * Get active keys for evaluation
      * Returns all keys that have been tracked during traffic recording
@@ -193,7 +224,7 @@ public class AdaptiveRateLimitEngine {
     private Set<String> getActiveKeys() {
         Set<String> keys = new java.util.HashSet<>();
         // Include keys that have traffic recorded
-        keys.addAll(trackedKeys);
+        keys.addAll(trackedKeys.keySet());
         // Include keys with adapted limits
         keys.addAll(adaptedLimits.keySet());
         // Include keys with manual overrides
@@ -205,6 +236,13 @@ public class AdaptiveRateLimitEngine {
      * Get adaptive status for a key
      */
     public AdaptiveStatusInfo getStatus(String key) {
+        AdaptationOverride override = manualOverrides.get(key);
+        if (override != null) {
+            RateLimitConfig config = configurationResolver.resolveConfig(key);
+            return new AdaptiveStatusInfo("OVERRIDE", 1.0, config.getCapacity(), config.getRefillRate(),
+                override.capacity, override.refillRate, Map.of("decision", "Manual override: " + override.reason));
+        }
+
         AdaptedLimits adapted = adaptedLimits.get(key);
         
         if (adapted == null) {
@@ -264,13 +302,10 @@ public class AdaptiveRateLimitEngine {
         }
         
         // Track this key for evaluation
-        trackedKeys.add(key);
+        trackedKeys.put(key, System.currentTimeMillis());
         
         trafficAnalyzer.recordTrafficEvent(key, tokensRequested, allowed);
         behaviorModeler.recordRequest(key, tokensRequested, allowed);
-        
-        // Record rate for anomaly detection
-        anomalyDetector.recordTrafficRate(key, tokensRequested);
     }
     
     /**

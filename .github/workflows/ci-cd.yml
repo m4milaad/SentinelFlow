@@ -32,7 +32,7 @@ on:
 env:
   REGISTRY: ghcr.io
   IMAGE_NAME: ${{ github.repository }}
-  JAVA_VERSION: '21'
+  JAVA_VERSION: '25'
   JAVA_DISTRIBUTION: 'temurin'
 
 jobs:
@@ -85,6 +85,10 @@ jobs:
     - name: Audit dashboard dependencies
       working-directory: examples/web-dashboard
       run: npm audit --audit-level=low
+
+    - name: Type-check dashboard
+      working-directory: examples/web-dashboard
+      run: npx tsc -p tsconfig.app.json --noEmit
 
     - name: Lint dashboard
       working-directory: examples/web-dashboard
@@ -308,34 +312,34 @@ jobs:
         echo $! > app.pid
         sleep 30  # Wait for application to start
       env:
-        SPRING_PROFILES_ACTIVE: test
+        API_KEYS: api-key-1
+        ADMIN_PASSWORD: load-test-only
         
     - name: Wait for application readiness
       run: |
         timeout 60 bash -c 'until curl -f http://localhost:8080/actuator/health; do sleep 2; done'
+        token=$(curl -sf -X POST http://localhost:8080/admin/auth/token \
+          -H "Content-Type: application/json" \
+          -d '{"username":"admin","password":"load-test-only"}' | jq -er .token)
+        echo "::add-mask::$token"
+        echo "LOAD_TEST_ADMIN_TOKEN=$token" >> "$GITHUB_ENV"
         
     - name: Run basic load test
       run: |
-        ./mvnw gatling:test -Dgatling.simulationClass=io.sentinelflow.loadtest.BasicLoadTest
-      env:
-        LOAD_TEST_BASE_URL: http://localhost:8080
-        LOAD_TEST_DURATION: 30
-        LOAD_TEST_MAX_USERS: 25
-        LOAD_TEST_RESPONSE_TIME_THRESHOLD: 1000
-        LOAD_TEST_SUCCESS_RATE_THRESHOLD: 90.0
+        ./mvnw gatling:test -Dgatling.simulationClass=io.sentinelflow.loadtest.BasicLoadTest \
+          -Dload.test.duration=30 -Dload.test.maxUsers=25 \
+          -Dload.test.responseTime.threshold=1000 -Dload.test.successRate.threshold=90.0
         
     - name: Run stress test (on main branch only)
       if: github.ref == 'refs/heads/main'
       run: |
-        ./mvnw gatling:test -Dgatling.simulationClass=io.sentinelflow.loadtest.StressTest
-      env:
-        STRESS_TEST_BASE_URL: http://localhost:8080
-        STRESS_TEST_DURATION: 60
-        STRESS_TEST_MAX_USERS: 50
+        ./mvnw gatling:test -Dgatling.simulationClass=io.sentinelflow.loadtest.StressTest \
+          -Dstress.test.duration=60 -Dstress.test.maxUsers=50
         
     - name: Store performance baseline
       run: |
-        curl -X POST http://localhost:8080/api/performance/baseline \
+        curl -f -X POST http://localhost:8080/api/performance/baseline \
+          -H "Authorization: Bearer $LOAD_TEST_ADMIN_TOKEN" \
           -H "Content-Type: application/json" \
           -d '{
             "testName": "CI-BasicLoadTest",

@@ -1,0 +1,20 @@
+package io.sentinelflow.controller;
+
+import org.springframework.http.HttpStatus;
+
+/** An error whose message is meant for the caller. */
+public class ApiException extends RuntimeException {
+
+    private static final long serialVersionUID = 1L;
+
+    private final HttpStatus status;
+
+    public ApiException(HttpStatus status, String message) {
+        super(message);
+        this.status = status;
+    }
+
+    public HttpStatus getStatus() {
+        return status;
+    }
+}

@@ -117,9 +117,9 @@ ratelimiter.patterns.api:*.capacity=100
 
 ### Environment Setup (macOS)
 ```bash
-# Install Java 21 (CRITICAL - will not compile with Java 17)
-brew install openjdk@21
-export JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home
+# Install Java 25 (CRITICAL - will not compile with older versions)
+brew install openjdk@25
+export JAVA_HOME=/opt/homebrew/opt/openjdk@25/libexec/openjdk.jdk/Contents/Home
 
 # Verify version
 java -version  # Must show 21.x.x
@@ -212,7 +212,7 @@ java -version  # Must show 21.x.x
 ## Troubleshooting
 
 ### Build Issues
-- **Java 21 Required**: Build fails with "release version 21 not supported" on older Java
+- **Java 25 Required**: Build fails with "release version 25 not supported" on older Java
 - **Docker Required**: Tests fail if Docker daemon not accessible for Testcontainers
 - **Memory Limits**: Full test suite requires 4GB+ heap (set `MAVEN_OPTS=-Xmx4g`)
 

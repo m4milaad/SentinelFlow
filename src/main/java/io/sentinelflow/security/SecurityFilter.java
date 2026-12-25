@@ -9,8 +9,11 @@ import jakarta.servlet.ServletResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.util.unit.DataSize;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.util.ContentCachingRequestWrapper;
 
 import java.io.IOException;
 
@@ -40,8 +43,8 @@ public class SecurityFilter implements Filter {
         // Check request size limits
         if (!isRequestSizeValid(httpRequest)) {
             httpResponse.setStatus(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE);
-            httpResponse.getWriter().write("{\"error\":\"Request size exceeds maximum allowed size\"}");
             httpResponse.setContentType("application/json");
+            httpResponse.getWriter().write("{\"error\":\"Request size exceeds maximum allowed size\"}");
             return;
         }
 
@@ -50,21 +53,36 @@ public class SecurityFilter implements Filter {
             addSecurityHeaders(httpResponse);
         }
 
+        if (httpRequest.getContentLengthLong() == -1) {
+            // Chunked body: the size is only known while reading it
+            chain.doFilter(new SizeLimitedRequest(httpRequest, maxRequestBytes()), response);
+            return;
+        }
+
         chain.doFilter(request, response);
     }
 
     private boolean isRequestSizeValid(HttpServletRequest request) {
-        long contentLength = request.getContentLengthLong();
-        if (contentLength == -1) {
-            return true; // Content length not specified
+        return request.getContentLengthLong() <= maxRequestBytes();
+    }
+
+    private int maxRequestBytes() {
+        try {
+            return Math.toIntExact(DataSize.parse(securityConfiguration.getMaxRequestSize()).toBytes());
+        } catch (IllegalArgumentException | ArithmeticException e) {
+            // Default to 1MB if parsing fails
+            return (int) DataSize.ofMegabytes(1).toBytes();
+        }
+    }
+
+    private static class SizeLimitedRequest extends ContentCachingRequestWrapper {
+        SizeLimitedRequest(HttpServletRequest request, int maxBytes) {
+            super(request, maxBytes);
         }
 
-        try {
-            DataSize maxSize = DataSize.parse(securityConfiguration.getMaxRequestSize());
-            return contentLength <= maxSize.toBytes();
-        } catch (Exception e) {
-            // Default to 1MB if parsing fails
-            return contentLength <= DataSize.ofMegabytes(1).toBytes();
+        @Override
+        protected void handleContentOverflow(int contentCacheLimit) {
+            throw new ResponseStatusException(HttpStatus.CONTENT_TOO_LARGE);
         }
     }
 

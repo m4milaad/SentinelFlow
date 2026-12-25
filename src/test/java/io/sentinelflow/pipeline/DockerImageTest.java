@@ -27,9 +27,9 @@ import static org.junit.jupiter.api.Assertions.*;
 @DisplayName("Docker Image Tests")
 class DockerImageTest {
 
-    private static final String TEMURIN_21_BUILD_STAGE = "FROM eclipse-temurin:21";
-    private static final String TEMURIN_21_RUNTIME_STAGE = "FROM eclipse-temurin:21.0.11_10-jre-alpine-3.23";
-    private static final String PINNED_RUNTIME_IMAGE = "eclipse-temurin:21.0.11_10-jre-alpine-3.23";
+    private static final String TEMURIN_25_BUILD_STAGE = "FROM eclipse-temurin:25";
+    private static final String TEMURIN_25_RUNTIME_STAGE = "FROM eclipse-temurin:25.0.5.1_2-jre-alpine-3.23";
+    private static final String PINNED_RUNTIME_IMAGE = "eclipse-temurin:25.0.5.1_2-jre-alpine-3.23";
 
     @Test
     @DisplayName("Dockerfile should contain multi-stage build")
@@ -38,10 +38,10 @@ class DockerImageTest {
         assertTrue(Files.exists(dockerfilePath), "Dockerfile should exist");
         
         String dockerfileContent = Files.readString(dockerfilePath);
-        assertTrue(dockerfileContent.contains(TEMURIN_21_BUILD_STAGE)
+        assertTrue(dockerfileContent.contains(TEMURIN_25_BUILD_STAGE)
                         && dockerfileContent.contains(" AS build"),
-            "Dockerfile should use multi-stage build with Java 21");
-        assertTrue(dockerfileContent.contains(TEMURIN_21_RUNTIME_STAGE)
+            "Dockerfile should use multi-stage build with Java 25");
+        assertTrue(dockerfileContent.contains(TEMURIN_25_RUNTIME_STAGE)
                         && dockerfileContent.contains(" AS runtime"),
             "Dockerfile should have runtime stage with JRE");
     }

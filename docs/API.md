@@ -8,6 +8,9 @@ This document provides comprehensive documentation for all available endpoints i
 - [Rate Limiting Operations](#rate-limiting-operations)
 - [Configuration Management](#configuration-management)
 - [Administrative Operations](#administrative-operations)
+- [API Keys and Access Log](#api-keys-and-access-log)
+- [Analytics](#analytics)
+- [Load Tests](#load-tests)
 - [Performance Monitoring](#performance-monitoring)
 - [Benchmarking](#benchmarking)
 - [Metrics and Health](#metrics-and-health)
@@ -18,7 +21,7 @@ This document provides comprehensive documentation for all available endpoints i
 
 ### API Key Authentication
 
-Optional API key authentication for rate limiting requests:
+Rate limit checks need an API key in the request body. The server accepts the keys in `API_KEYS` (comma-separated) and those created under [`/admin/api-keys`](#api-keys-and-access-log):
 
 ```json
 {
@@ -30,19 +33,19 @@ Optional API key authentication for rate limiting requests:
 
 ### Admin Authentication
 
-Administrative endpoints require proper authentication credentials. Configure admin access in `application.properties`:
-
-```properties
-# Admin authentication
-spring.security.user.name=${ADMIN_USERNAME:admin}
-spring.security.user.password=${ADMIN_PASSWORD:changeme}
-```
-
-Access admin endpoints with HTTP Basic Authentication:
+Every endpoint except `/api/ratelimit/check`, `/actuator/health`, `/actuator/prometheus` and the API documentation needs an admin token. Reading needs the role `VIEWER`, changing needs `OPERATOR`. Log in with `ADMIN_USERNAME` (default `admin`) and `ADMIN_PASSWORD`:
 
 ```bash
-curl -u admin:changeme http://localhost:8080/admin/keys
+TOKEN=$(curl -s -X POST http://localhost:8080/admin/auth/token \
+  -H "Content-Type: application/json" \
+  -d '{"username":"admin","password":"your-admin-password"}' | jq -r .token)
 ```
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" http://localhost:8080/admin/keys
+```
+
+A token is valid for one hour. After 10 logins per minute from one address, further attempts get `429`.
 
 ## Rate Limiting Operations
 
@@ -57,7 +60,7 @@ curl -u admin:changeme http://localhost:8080/admin/keys
 {
   "key": "user:123",
   "tokens": 1,
-  "apiKey": "optional-api-key"
+  "apiKey": "your-api-key"
 }
 ```
 
@@ -321,7 +324,7 @@ curl -u admin:changeme http://localhost:8080/admin/keys
 
 ## Administrative Operations
 
-> **Note**: All admin endpoints require HTTP Basic Authentication.
+> **Note**: All admin endpoints need an admin token, see [Admin Authentication](#admin-authentication).
 
 ### List Active Keys
 
@@ -408,6 +411,56 @@ curl -u admin:changeme http://localhost:8080/admin/keys
 
 **Path Parameters**:
 - `key` - The rate limiting key
+
+## API Keys and Access Log
+
+API keys are stored as SHA-256 fingerprints, so a secret is only in the response that creates it. Changes reach every instance within 5 seconds.
+
+| Endpoint | Body or parameters | Answer |
+|---|---|---|
+| `GET /admin/api-keys` | | All keys with usage of the last 30 days. `managed` is `false` for keys from `API_KEYS`, which cannot be changed here. |
+| `POST /admin/api-keys` | `{"name": "Shop backend", "expiresAt": "2027-06-30T00:00:00Z"}`, `expiresAt` is optional | `201` with `id`, `name` and `secret` |
+| `POST /admin/api-keys/{id}/regenerate` | | `id`, `name` and the new `secret` |
+| `PATCH /admin/api-keys/{id}` | `{"enabled": false}` | `204` |
+| `DELETE /admin/api-keys/{id}` | | `204` |
+| `GET /admin/api-keys/{id}/usage` | | Requests of the last 7 days |
+| `GET /admin/access-log` | `apiKeyId`, `key`, `status` (200, 401, 429), `limit` (up to 1000), all optional | The latest checks, newest first |
+
+## Analytics
+
+Counts the checks of callers; load tests are left out. History is kept for 70 days, in Redis or, without Redis, in memory.
+
+| Endpoint | Body or parameters | Answer |
+|---|---|---|
+| `GET /api/analytics/report` | `from`, `to`, such as `2026-12-01T00:00:00Z` | Totals, the period before, points over time, algorithms, busiest keys |
+| `GET /api/analytics/schedules` | | The report schedules |
+| `POST /api/analytics/schedules` | `{"name": "Weekly traffic", "frequency": "WEEKLY", "hour": 8, "timeZone": "Europe/Berlin"}`, or `DAILY`, `MONTHLY` | `201` with the schedule |
+| `POST /api/analytics/schedules/{id}/run` | | `201` with a report about the last full day, week or month |
+| `DELETE /api/analytics/schedules/{id}` | | `204`, its reports stay |
+| `GET /api/analytics/reports` | | The last 100 reports |
+| `DELETE /api/analytics/reports/{id}` | | `204` |
+
+## Load Tests
+
+The server sends itself real HTTP requests. One test runs at a time.
+
+```bash
+curl -X POST http://localhost:8080/api/load-tests -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"keyPrefix":"load-test","rate":100,"seconds":30,"clients":10,"tokens":1,"pattern":"RAMP","timeoutMs":2000}'
+```
+
+`pattern` is `STEADY`, `RAMP`, `STEPS`, `SPIKE` or `BURST`. Optional: `algorithm` to use instead of the configured one, and `headers` as an object.
+
+| Endpoint | Answer |
+|---|---|
+| `POST /api/load-tests` | `202`, or `409` while another test is running |
+| `GET /api/load-tests/current` | The running or latest test, updated every second, `204` when there was none |
+| `POST /api/load-tests/{id}/stop` | `202` |
+| `GET /api/load-tests/results` | The last 30 tests |
+| `GET /api/load-tests/setups` | The saved setups |
+| `POST /api/load-tests/setups` | `204`. Body: `{"name": "...", "settings": {...}}`, replaces a setup with the same name |
+| `DELETE /api/load-tests/setups?name=...` | `204` |
 
 ## Performance Monitoring
 
@@ -575,12 +628,6 @@ curl -u admin:changeme http://localhost:8080/admin/keys
 
 **Description**: Spring Boot application health status.
 
-### Detailed Metrics
-
-**Endpoint**: `GET /actuator/metrics`
-
-**Description**: Detailed application metrics from Spring Boot Actuator.
-
 ### Prometheus Metrics
 
 **Endpoint**: `GET /actuator/prometheus`
@@ -591,15 +638,9 @@ curl -u admin:changeme http://localhost:8080/admin/keys
 
 ### Standard Error Response
 
-All endpoints return consistent error responses:
-
 ```json
 {
-  "timestamp": "2024-01-15T10:30:00.000Z",
-  "status": 400,
-  "error": "Bad Request",
-  "message": "Invalid request parameter",
-  "path": "/api/ratelimit/check"
+  "error": "Invalid request"
 }
 ```
 
@@ -617,15 +658,13 @@ All endpoints return consistent error responses:
 
 ### Rate Limiting Error Details
 
-When rate limit is exceeded (HTTP 429), the response includes details:
+When rate limit is exceeded (HTTP 429), the body is the same as for an allowed request, with `allowed` set to `false`:
 
 ```json
 {
   "key": "user:123",
   "tokensRequested": 5,
-  "allowed": false,
-  "retryAfter": 30,
-  "remainingCapacity": 0
+  "allowed": false
 }
 ```
 
@@ -637,44 +676,44 @@ When rate limit is exceeded (HTTP 429), the response includes details:
    ```bash
    curl -X POST http://localhost:8080/api/ratelimit/check \
      -H "Content-Type: application/json" \
-     -d '{"key":"user:123","tokens":1}'
+     -d '{"key":"user:123", "apiKey": "your-api-key","tokens":1}'
    ```
 
 2. **If rate limited, wait and configure higher limits**:
    ```bash
    # Set higher limits for this user
-   curl -X POST http://localhost:8080/api/ratelimit/config/keys/user:123 \
+   curl -H "Authorization: Bearer $TOKEN" -X POST http://localhost:8080/api/ratelimit/config/keys/user:123 \
      -H "Content-Type: application/json" \
      -d '{"capacity":50,"refillRate":10}'
    ```
 
 3. **Monitor performance**:
    ```bash
-   curl http://localhost:8080/metrics
+   curl -H "Authorization: Bearer $TOKEN" http://localhost:8080/metrics
    ```
 
 ### Batch Configuration Update
 
 ```bash
 # Update default limits
-curl -X POST http://localhost:8080/api/ratelimit/config/default \
+curl -H "Authorization: Bearer $TOKEN" -X POST http://localhost:8080/api/ratelimit/config/default \
   -H "Content-Type: application/json" \
   -d '{"capacity":20,"refillRate":5}'
 
 # Set API endpoint pattern limits
-curl -X POST http://localhost:8080/api/ratelimit/config/patterns/api:v1:* \
+curl -H "Authorization: Bearer $TOKEN" -X POST http://localhost:8080/api/ratelimit/config/patterns/api:v1:* \
   -H "Content-Type: application/json" \
   -d '{"capacity":100,"refillRate":20}'
 
 # Reload to apply changes
-curl -X POST http://localhost:8080/api/ratelimit/config/reload
+curl -H "Authorization: Bearer $TOKEN" -X POST http://localhost:8080/api/ratelimit/config/reload
 ```
 
 ### Performance Monitoring Workflow
 
 ```bash
 # Store baseline after load test
-curl -X POST http://localhost:8080/api/performance/baseline \
+curl -H "Authorization: Bearer $TOKEN" -X POST http://localhost:8080/api/performance/baseline \
   -H "Content-Type: application/json" \
   -d '{
     "testName": "daily-load-test",
@@ -685,7 +724,7 @@ curl -X POST http://localhost:8080/api/performance/baseline \
   }'
 
 # Later, analyze new results for regression
-curl -X POST http://localhost:8080/api/performance/regression/analyze \
+curl -H "Authorization: Bearer $TOKEN" -X POST http://localhost:8080/api/performance/regression/analyze \
   -H "Content-Type: application/json" \
   -d '{
     "testName": "daily-load-test",
@@ -708,7 +747,7 @@ if [ "$health" = "200" ]; then
   # Service is healthy, proceed with rate limit check
   curl -X POST http://localhost:8080/api/ratelimit/check \
     -H "Content-Type: application/json" \
-    -d '{"key":"user:123","tokens":1}'
+    -d '{"key":"user:123", "apiKey": "your-api-key","tokens":1}'
 else
   echo "Service unavailable, circuit breaker open"
 fi
@@ -720,7 +759,7 @@ fi
 # Try rate limit check with fallback
 response=$(curl -s -w "%{http_code}" -X POST http://localhost:8080/api/ratelimit/check \
   -H "Content-Type: application/json" \
-  -d '{"key":"user:123","tokens":1}')
+  -d '{"key":"user:123", "apiKey": "your-api-key","tokens":1}')
 
 http_code="${response: -3}"
 body="${response%???}"

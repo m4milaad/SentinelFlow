@@ -4,6 +4,8 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -74,9 +76,9 @@ public class AbuseMitigationController {
     @ApiResponse(responseCode = "200", description = "Audit entries retrieved")
     public ResponseEntity<Map<String, Object>> getAuditTrail(
             @Parameter(description = "Page number (0-based)")
-            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "0") @Min(0) @Max(100_000) int page,
             @Parameter(description = "Page size")
-            @RequestParam(defaultValue = "20") int size) {
+            @RequestParam(defaultValue = "20") @Min(1) @Max(1000) int size) {
 
         List<AbuseAuditLog.AuditEntry> entries = auditLog.getEntries(page, size);
         int totalEntries = auditLog.getTotalEntries();

@@ -1,7 +1,9 @@
 package io.sentinelflow.models;
 
+import io.sentinelflow.ratelimit.RateLimitConfig;
 import io.sentinelflow.schedule.RateLimitSchedule;
 import io.sentinelflow.schedule.ScheduleType;
+import io.sentinelflow.schedule.TransitionConfig;
 
 import java.time.Instant;
 
@@ -19,6 +21,9 @@ public class ScheduleResponse {
     private boolean active;
     private boolean enabled;
     private int priority;
+    private RateLimitConfig limits;
+    private RateLimitConfig fallbackLimits;
+    private TransitionConfig transition;
     
     public static ScheduleResponse from(RateLimitSchedule schedule, boolean active) {
         ScheduleResponse response = new ScheduleResponse();
@@ -32,10 +37,37 @@ public class ScheduleResponse {
         response.active = active;
         response.enabled = schedule.isEnabled();
         response.priority = schedule.getPriority();
+        response.limits = schedule.getActiveLimits();
+        response.fallbackLimits = schedule.getFallbackLimits();
+        response.transition = schedule.getTransition();
         return response;
     }
     
     // Getters and setters
+    
+    public RateLimitConfig getLimits() {
+        return limits;
+    }
+    
+    public void setLimits(RateLimitConfig limits) {
+        this.limits = limits;
+    }
+    
+    public RateLimitConfig getFallbackLimits() {
+        return fallbackLimits;
+    }
+    
+    public void setFallbackLimits(RateLimitConfig fallbackLimits) {
+        this.fallbackLimits = fallbackLimits;
+    }
+    
+    public TransitionConfig getTransition() {
+        return transition;
+    }
+    
+    public void setTransition(TransitionConfig transition) {
+        this.transition = transition;
+    }
     
     public String getName() {
         return name;

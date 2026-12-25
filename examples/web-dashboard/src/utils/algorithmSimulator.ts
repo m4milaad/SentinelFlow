@@ -17,19 +17,10 @@ export class AlgorithmSimulator {
     this.states.clear();
     algorithms.forEach((algo) => {
       this.states.set(algo, {
-        tokens: this.config.capacity,
+        tokens: algo === "leaky-bucket" ? 0 : this.config.capacity, // a leaky bucket starts empty
         requestsInWindow: [],
-        lastRefill: Date.now(),
+        lastRefill: 0,
       });
-    });
-  }
-
-  updateConfig(config: AlgorithmConfig) {
-    this.config = config;
-    // Reset states with new config
-    this.states.forEach((state) => {
-      state.tokens = config.capacity;
-      state.requestsInWindow = [];
     });
   }
 
@@ -156,23 +147,16 @@ export class AlgorithmSimulator {
       tokens: state.tokens,
     };
   }
-
-  getState(algorithm: AlgorithmType): AlgorithmState | undefined {
-    return this.states.get(algorithm);
-  }
 }
 
+/** Requests in one second */
 export const generateTrafficPattern = (pattern: TrafficPattern, time: number): number => {
   switch (pattern) {
     case "steady":
-      return 1; // One request per tick
+      return 3;
     case "bursty":
-      return Math.random() > 0.7 ? Math.floor(Math.random() * 5) + 1 : 1;
+      return Math.random() > 0.7 ? Math.floor(Math.random() * 10) + 5 : 1;
     case "spike":
-      return time % 20 === 0 ? 10 : 1;
-    case "custom":
-      return Math.random() > 0.5 ? 1 : 0;
-    default:
-      return 1;
+      return time % 20 === 10 ? 50 : 1;
   }
 };

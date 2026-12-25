@@ -1,5 +1,8 @@
 package io.sentinelflow.adaptive;
 
+import io.sentinelflow.security.abuse.AnomalyEvent;
+import java.util.ArrayList;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -59,5 +62,27 @@ class AnomalyDetectorTest {
         
         // Assert
         assertFalse(score.isAnomaly());
+    }
+
+    @Test
+    void testRequestSpikeIsReportedOnceAndSteadyTrafficNever() {
+        List<Object> events = new ArrayList<>();
+        AnomalyDetector publishing = new AnomalyDetector(events::add);
+        long second = 0;
+        for (; second < 300; second++) {
+            publishing.recordRequest("spiky", second % 3 == 0 ? 3 : 2, second);
+            publishing.recordRequest("steady", 2, second);
+        }
+        assertTrue(events.isEmpty());
+
+        // The rate matters, not the size of a single request
+        for (int i = 0; i < 100; i++) {
+            publishing.recordRequest("spiky", 1, second);
+        }
+        publishing.recordRequest("spiky", 1, second + 1);
+        publishing.recordRequest("spiky", 1, second + 2);
+
+        assertEquals(1, events.size());
+        assertEquals("spiky", ((AnomalyEvent) events.get(0)).getKey());
     }
 }

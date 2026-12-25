@@ -38,6 +38,9 @@ export interface ScheduleResponse {
   active: boolean;
   enabled: boolean;
   priority: number;
+  limits: LimitsConfig;
+  fallbackLimits?: LimitsConfig;
+  transition?: TransitionConfig;
 }
 
 export interface EmergencyScheduleRequest {

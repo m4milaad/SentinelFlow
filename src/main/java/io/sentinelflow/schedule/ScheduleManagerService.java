@@ -3,20 +3,26 @@ package io.sentinelflow.schedule;
 import io.sentinelflow.ratelimit.ConfigurationResolver;
 import io.sentinelflow.ratelimit.RateLimitAlgorithm;
 import io.sentinelflow.ratelimit.RateLimitConfig;
+import io.sentinelflow.storage.SharedStore;
+import io.sentinelflow.util.WildcardPatternMatcher;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataAccessException;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.scheduling.support.CronExpression;
 import org.springframework.stereotype.Service;
+
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 
 import jakarta.annotation.PreDestroy;
 import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -31,11 +37,21 @@ public class ScheduleManagerService {
     
     private static final Logger logger = LoggerFactory.getLogger(ScheduleManagerService.class);
     
-    private final Map<String, RateLimitSchedule> schedules = new ConcurrentHashMap<>();
-    private final Map<String, RateLimitConfig> activeScheduleConfigs = new ConcurrentHashMap<>();
+    private static final String HASH = "schedules";
+    
+    private final SharedStore store;
+    private final ObjectMapper json;
+    // A copy of what is saved. Replaced as a whole when something changed.
+    private volatile Map<String, RateLimitSchedule> schedules = Map.of();
+    private Map<String, String> applied = Map.of();
+    private boolean loadFailed;
+    // Highest priority first. Replaced as a whole, so readers never see a half-built map.
+    private volatile Map<String, RateLimitConfig> activeScheduleConfigs = Map.of();
     private final ScheduledExecutorService transitionExecutor;
     
-    public ScheduleManagerService() {
+    public ScheduleManagerService(SharedStore store, ObjectMapper json) {
+        this.store = store;
+        this.json = json;
         this.transitionExecutor = Executors.newScheduledThreadPool(2, r -> {
             Thread t = new Thread(r, "Schedule-Transition");
             t.setDaemon(true);
@@ -44,25 +60,37 @@ public class ScheduleManagerService {
     }
     
     /**
-     * Evaluate schedules every minute to check for active schedules.
+     * Loads schedules that other instances changed and checks which ones are active.
+     * With Redis down the last known schedules stay in force.
      */
-    @Scheduled(fixedRate = 60000)
+    @Scheduled(fixedRate = 5000)
     public void evaluateSchedules() {
+        try {
+            load();
+            loadFailed = false;
+        } catch (DataAccessException e) {
+            if (!loadFailed) {
+                logger.warn("Could not load the schedules, keeping the {} known ones: {}", schedules.size(), e.getMessage());
+            }
+            loadFailed = true;
+        }
+        
         Instant now = Instant.now();
         logger.debug("Evaluating schedules at {}", now);
         
         List<RateLimitSchedule> activeSchedules = findActiveSchedules(now);
         
         // Update active schedule configurations
-        activeScheduleConfigs.clear();
+        Map<String, RateLimitConfig> configs = new LinkedHashMap<>();
         for (RateLimitSchedule schedule : activeSchedules) {
             if (schedule.getActiveLimits() != null) {
-                activeScheduleConfigs.put(schedule.getKeyPattern(), schedule.getActiveLimits());
+                configs.putIfAbsent(schedule.getKeyPattern(), schedule.getActiveLimits());
                 logger.debug("Applied active schedule '{}' for pattern '{}'", 
                     schedule.getName(), schedule.getKeyPattern());
             }
         }
         
+        activeScheduleConfigs = configs;
         logger.debug("Active schedules: {}", activeSchedules.size());
     }
     
@@ -194,33 +222,12 @@ public class ScheduleManagerService {
     
     /**
      * Pattern matching supporting '*' wildcard (same as ConfigurationResolver).
+     * Delegates to a linear-time matcher instead of compiling user-controlled
+     * patterns into a regex, which avoids a regular expression / ReDoS
+     * injection risk (CWE-400).
      */
     private boolean matchesPattern(String key, String pattern) {
-        if (pattern.equals("*")) {
-            return true;
-        }
-        
-        if (!pattern.contains("*")) {
-            return key.equals(pattern);
-        }
-        
-        String regex = pattern
-            .replace("\\", "\\\\")
-            .replace(".", "\\.")
-            .replace("+", "\\+")
-            .replace("?", "\\?")
-            .replace("^", "\\^")
-            .replace("$", "\\$")
-            .replace("|", "\\|")
-            .replace("(", "\\(")
-            .replace(")", "\\)")
-            .replace("[", "\\[")
-            .replace("]", "\\]")
-            .replace("{", "\\{")
-            .replace("}", "\\}")
-            .replace("*", ".*");
-            
-        return key.matches("^" + regex + "$");
+        return WildcardPatternMatcher.matches(key, pattern);
     }
     
     /**
@@ -232,7 +239,7 @@ public class ScheduleManagerService {
         }
         
         validateSchedule(schedule);
-        schedules.put(schedule.getName(), schedule);
+        save(schedule);
         logger.info("Created schedule: {}", schedule.getName());
     }
     
@@ -240,13 +247,12 @@ public class ScheduleManagerService {
      * Update an existing schedule.
      */
     public void updateSchedule(String name, RateLimitSchedule schedule) {
-        if (!schedules.containsKey(name)) {
-            throw new IllegalArgumentException("Schedule not found: " + name);
-        }
+        RateLimitSchedule current = saved(name);
         
         schedule.setName(name);
+        schedule.setEnabled(current.isEnabled()); // only activate and deactivate change this
         validateSchedule(schedule);
-        schedules.put(name, schedule);
+        save(schedule);
         logger.info("Updated schedule: {}", name);
     }
     
@@ -254,8 +260,8 @@ public class ScheduleManagerService {
      * Delete a schedule.
      */
     public void deleteSchedule(String name) {
-        RateLimitSchedule removed = schedules.remove(name);
-        if (removed != null) {
+        if (store.remove(HASH, name)) {
+            load();
             logger.info("Deleted schedule: {}", name);
         }
     }
@@ -278,12 +284,9 @@ public class ScheduleManagerService {
      * Activate a schedule.
      */
     public void activateSchedule(String name) {
-        RateLimitSchedule schedule = schedules.get(name);
-        if (schedule == null) {
-            throw new IllegalArgumentException("Schedule not found: " + name);
-        }
-        
+        RateLimitSchedule schedule = saved(name);
         schedule.setEnabled(true);
+        save(schedule);
         logger.info("Activated schedule: {}", name);
     }
     
@@ -291,13 +294,41 @@ public class ScheduleManagerService {
      * Deactivate a schedule.
      */
     public void deactivateSchedule(String name) {
-        RateLimitSchedule schedule = schedules.get(name);
-        if (schedule == null) {
+        RateLimitSchedule schedule = saved(name);
+        schedule.setEnabled(false);
+        save(schedule);
+        logger.info("Deactivated schedule: {}", name);
+    }
+    
+    private void save(RateLimitSchedule schedule) {
+        store.put(HASH, schedule.getName(), json.writeValueAsString(schedule));
+        load();
+    }
+    
+    /** A fresh copy that can be changed and saved. */
+    private RateLimitSchedule saved(String name) {
+        String value = store.entries(HASH).get(name);
+        if (value == null) {
             throw new IllegalArgumentException("Schedule not found: " + name);
         }
-        
-        schedule.setEnabled(false);
-        logger.info("Deactivated schedule: {}", name);
+        return json.readValue(value, RateLimitSchedule.class);
+    }
+    
+    private synchronized void load() {
+        Map<String, String> saved = store.entries(HASH);
+        if (saved.equals(applied)) {
+            return;
+        }
+        Map<String, RateLimitSchedule> loaded = new LinkedHashMap<>();
+        saved.forEach((name, value) -> {
+            try {
+                loaded.put(name, json.readValue(value, RateLimitSchedule.class));
+            } catch (JacksonException e) {
+                logger.warn("Ignoring an unreadable saved schedule: {}", e.getOriginalMessage());
+            }
+        });
+        schedules = loaded;
+        applied = saved;
     }
     
     /**

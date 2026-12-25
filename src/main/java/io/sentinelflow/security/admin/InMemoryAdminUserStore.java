@@ -5,10 +5,12 @@ import org.slf4j.LoggerFactory;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
 
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
@@ -39,8 +41,15 @@ public class InMemoryAdminUserStore implements AdminUserStore {
             logger.info("Loaded admin user: {} with roles: {}", userDef.getUsername(), roles);
         }
 
-        if (users.isEmpty()) {
-            logger.warn("No admin users configured. Admin endpoints will be inaccessible.");
+        String password = properties.getBootstrapPassword();
+        if (!StringUtils.hasText(password) && users.isEmpty()) {
+            password = UUID.randomUUID().toString();
+            logger.warn("No admin user configured. Generated password for '{}': {} (set ADMIN_PASSWORD to choose your own)",
+                properties.getBootstrapUsername(), password);
+        }
+        if (StringUtils.hasText(password)) {
+            users.putIfAbsent(properties.getBootstrapUsername(), new AdminPrincipal(
+                properties.getBootstrapUsername(), Set.of(AdminRole.SUPER_ADMIN), passwordEncoder.encode(password)));
         }
     }
 

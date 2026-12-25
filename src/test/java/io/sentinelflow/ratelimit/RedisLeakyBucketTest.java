@@ -2,7 +2,6 @@ package io.sentinelflow.ratelimit;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
@@ -128,31 +127,15 @@ class RedisLeakyBucketTest {
         assertEquals(-1, rejectedWaitTime, "Should indicate rejection");
     }
 
-    @Test 
-    @Timeout(10)
-    void testRequestTimeout() throws InterruptedException {
-        // Create bucket with very short timeout
-        RedisLeakyBucket shortTimeoutBucket = new RedisLeakyBucket(
-            testKey + ":timeout", 5, 0.2, 500, redisTemplate); // 0.5 second timeout, very slow leak
-        
+    @Test
+    void testCapacityIsOnlyGivenBackAtTheLeakRate() throws InterruptedException {
+        RedisLeakyBucket slowBucket = new RedisLeakyBucket(testKey + ":slow", 5, 0.2, 500, redisTemplate);
         try {
-            // Fill queue
-            for (int i = 0; i < 5; i++) {
-                assertTrue(shortTimeoutBucket.tryConsume(1));
-            }
-            
-            assertEquals(5, shortTimeoutBucket.getQueueSize());
-            
-            // Wait longer than timeout
-            Thread.sleep(800);
-            
-            // Some requests should have timed out and been cleaned up
-            int finalQueueSize = shortTimeoutBucket.getQueueSize();
-            assertTrue(finalQueueSize < 5, 
-                "Some requests should have timed out. Final queue size: " + finalQueueSize);
-            
+            assertTrue(slowBucket.tryConsume(5));
+            Thread.sleep(800); // longer than maxQueueTimeMs, but only 0.16 tokens have leaked
+            assertFalse(slowBucket.tryConsume(1));
         } finally {
-            shortTimeoutBucket.clearQueue();
+            slowBucket.clearQueue();
         }
     }
 

@@ -2,13 +2,16 @@
 
 The Leaky Bucket algorithm enforces constant output rates through request queuing, making it ideal for traffic shaping and downstream system protection.
 
+> `/api/ratelimit/check` answers at once: a leaky bucket accepts requests until it is full and drains at `refillRate`
+> per second. It does not hold requests back. `$TOKEN` is an admin token, see [curl examples](curl-examples.md#authentication).
+
 ## Basic Usage
 
 ### API Gateway Traffic Shaping
 
 ```bash
 # Configure leaky bucket for API gateway
-curl -X POST http://localhost:8080/api/ratelimit/config/patterns/gateway:* \
+curl -H "Authorization: Bearer $TOKEN" -X POST http://localhost:8080/api/ratelimit/config/patterns/gateway:* \
   -H "Content-Type: application/json" \
   -d '{
     "capacity": 50,
@@ -21,6 +24,7 @@ curl -X POST http://localhost:8080/api/ratelimit/check \
   -H "Content-Type: application/json" \
   -d '{
     "key": "gateway:service_a",
+    "apiKey": "your-api-key",
     "tokens": 1
   }'
 ```
@@ -29,7 +33,7 @@ curl -X POST http://localhost:8080/api/ratelimit/check \
 
 ```bash
 # Ensure database receives exactly 5 queries per second
-curl -X POST http://localhost:8080/api/ratelimit/config/keys/db:connection_pool \
+curl -H "Authorization: Bearer $TOKEN" -X POST http://localhost:8080/api/ratelimit/config/keys/db:connection_pool \
   -H "Content-Type: application/json" \
   -d '{
     "capacity": 20,
@@ -41,6 +45,7 @@ curl -X POST http://localhost:8080/api/ratelimit/check \
   -H "Content-Type: application/json" \
   -d '{
     "key": "db:connection_pool",
+    "apiKey": "your-api-key",
     "tokens": 1
   }'
 ```
@@ -56,19 +61,19 @@ ratelimiter.capacity=10
 ratelimiter.refillRate=2
 
 # Traffic shaping for downstream services
-ratelimiter.patterns.downstream:*.algorithm=LEAKY_BUCKET
-ratelimiter.patterns.downstream:*.capacity=50
-ratelimiter.patterns.downstream:*.refillRate=10
+ratelimiter.patterns.[downstream\:*].algorithm=LEAKY_BUCKET
+ratelimiter.patterns.[downstream\:*].capacity=50
+ratelimiter.patterns.[downstream\:*].refillRate=10
 
 # Database protection
-ratelimiter.patterns.db:*.algorithm=LEAKY_BUCKET
-ratelimiter.patterns.db:*.capacity=20
-ratelimiter.patterns.db:*.refillRate=5
+ratelimiter.patterns.[db\:*].algorithm=LEAKY_BUCKET
+ratelimiter.patterns.[db\:*].capacity=20
+ratelimiter.patterns.[db\:*].refillRate=5
 
 # Message queue rate limiting
-ratelimiter.patterns.queue:*.algorithm=LEAKY_BUCKET
-ratelimiter.patterns.queue:*.capacity=100
-ratelimiter.patterns.queue:*.refillRate=25
+ratelimiter.patterns.[queue\:*].algorithm=LEAKY_BUCKET
+ratelimiter.patterns.[queue\:*].capacity=100
+ratelimiter.patterns.[queue\:*].refillRate=25
 ```
 
 ## Use Cases
@@ -79,7 +84,7 @@ Protect downstream microservices with consistent request rates:
 
 ```bash
 # Service A can handle 15 requests/second
-curl -X POST http://localhost:8080/api/ratelimit/config/keys/service:payment \
+curl -H "Authorization: Bearer $TOKEN" -X POST http://localhost:8080/api/ratelimit/config/keys/service:payment \
   -H "Content-Type: application/json" \
   -d '{
     "capacity": 30,
@@ -91,7 +96,7 @@ curl -X POST http://localhost:8080/api/ratelimit/config/keys/service:payment \
 for i in {1..20}; do
   curl -X POST http://localhost:8080/api/ratelimit/check \
     -H "Content-Type: application/json" \
-    -d "{\"key\": \"service:payment\", \"tokens\": 1}" &
+    -d "{\"key\": \"service:payment\", \"tokens\": 1, \"apiKey\": \"$API_KEY\"}" &
 done
 ```
 
@@ -101,7 +106,7 @@ Ensure consistent processing rates for service agreements:
 
 ```bash
 # Premium tier: 100 requests/second, 200 queue capacity
-curl -X POST http://localhost:8080/api/ratelimit/config/keys/tier:premium \
+curl -H "Authorization: Bearer $TOKEN" -X POST http://localhost:8080/api/ratelimit/config/keys/tier:premium \
   -H "Content-Type: application/json" \
   -d '{
     "capacity": 200,
@@ -110,30 +115,12 @@ curl -X POST http://localhost:8080/api/ratelimit/config/keys/tier:premium \
   }'
 
 # Standard tier: 25 requests/second, 50 queue capacity
-curl -X POST http://localhost:8080/api/ratelimit/config/keys/tier:standard \
+curl -H "Authorization: Bearer $TOKEN" -X POST http://localhost:8080/api/ratelimit/config/keys/tier:standard \
   -H "Content-Type: application/json" \
   -d '{
     "capacity": 50,
     "refillRate": 25,
     "algorithm": "LEAKY_BUCKET"
-  }'
-```
-
-### 3. Load Testing with Consistent Rates
-
-Use leaky bucket for generating consistent load patterns:
-
-```bash
-# Benchmark with exactly 50 requests per second
-curl -X POST http://localhost:8080/api/benchmark/load-test \
-  -H "Content-Type: application/json" \
-  -d '{
-    "requests": 1000,
-    "concurrency": 10,
-    "key": "loadtest:consistent",
-    "algorithm": "LEAKY_BUCKET",
-    "capacity": 100,
-    "refillRate": 50
   }'
 ```
 
@@ -143,7 +130,7 @@ curl -X POST http://localhost:8080/api/benchmark/load-test \
 
 ```bash
 # Token Bucket - allows bursts
-curl -X POST http://localhost:8080/api/ratelimit/config/keys/burst:allowed \
+curl -H "Authorization: Bearer $TOKEN" -X POST http://localhost:8080/api/ratelimit/config/keys/burst:allowed \
   -H "Content-Type: application/json" \
   -d '{
     "capacity": 10,
@@ -152,7 +139,7 @@ curl -X POST http://localhost:8080/api/ratelimit/config/keys/burst:allowed \
   }'
 
 # Leaky Bucket - constant rate, no bursts
-curl -X POST http://localhost:8080/api/ratelimit/config/keys/burst:prevented \
+curl -H "Authorization: Bearer $TOKEN" -X POST http://localhost:8080/api/ratelimit/config/keys/burst:prevented \
   -H "Content-Type: application/json" \
   -d '{
     "capacity": 10,
@@ -166,7 +153,7 @@ for algorithm in "burst:allowed" "burst:prevented"; do
   for i in {1..10}; do
     response=$(curl -s -X POST http://localhost:8080/api/ratelimit/check \
       -H "Content-Type: application/json" \
-      -d "{\"key\": \"$algorithm\", \"tokens\": 1}")
+      -d "{\"key\": \"$algorithm\", \"tokens\": 1, \"apiKey\": \"$API_KEY\"}")
     echo "Request $i: $response"
   done
   echo ""
@@ -175,44 +162,32 @@ done
 
 ## Monitoring and Metrics
 
-### Check Queue Status
+### Check the Configuration
 
 ```bash
-# Get current queue size and available capacity
-curl http://localhost:8080/api/ratelimit/config/keys/gateway:service_a
-
-# Response includes:
-# - capacity: Total queue capacity
-# - refillRate: Processing rate (tokens/second)
-# - currentTokens: Available queue space
-# - algorithm: LEAKY_BUCKET
+curl -H "Authorization: Bearer $TOKEN" http://localhost:8080/admin/limits/gateway:service_a
 ```
 
 ### Performance Metrics
 
 ```bash
-# View processing metrics
-curl http://localhost:8080/actuator/metrics/ratelimit.requests.allowed
-curl http://localhost:8080/actuator/metrics/ratelimit.requests.denied
-curl http://localhost:8080/actuator/metrics/ratelimit.processing.time
+curl -s http://localhost:8080/actuator/prometheus | grep sentinel_
 ```
 
 ## Redis Distributed Mode
 
-When running with Redis, leaky bucket queues are shared across instances:
+When running with Redis, the level of a leaky bucket is shared across instances:
 
 ```bash
-# Enable Redis mode
-export SPRING_PROFILES_ACTIVE=redis
+# Redis is on by default
+java -jar target/sentinelflow-1.4.0.jar --spring.data.redis.host=your-redis-server
 
-# Start application
-java -jar target/sentinelflow-1.0.0.jar
-
-# All instances share the same queue state
+# All instances share the same level
 curl -X POST http://localhost:8080/api/ratelimit/check \
   -H "Content-Type: application/json" \
   -d '{
     "key": "shared:queue",
+    "apiKey": "your-api-key",
     "tokens": 1
   }'
 ```
@@ -240,7 +215,7 @@ try {
         // Handle rate limit gracefully
         return ResponseEntity.status(429)
             .header("Retry-After", "1")
-            .body("Rate limit exceeded - request queued");
+            .body("Rate limit exceeded");
     }
     // Process request
 } catch (Exception e) {
@@ -254,10 +229,10 @@ try {
 
 ```bash
 # Monitor configuration effectiveness
-curl http://localhost:8080/api/admin/buckets
+curl -H "Authorization: Bearer $TOKEN" http://localhost:8080/admin/keys
 
 # Adjust capacity based on observed patterns
-curl -X PUT http://localhost:8080/api/ratelimit/config/keys/service:payment \
+curl -H "Authorization: Bearer $TOKEN" -X POST http://localhost:8080/api/ratelimit/config/keys/service:payment \
   -H "Content-Type: application/json" \
   -d '{
     "capacity": 60,
@@ -268,25 +243,14 @@ curl -X PUT http://localhost:8080/api/ratelimit/config/keys/service:payment \
 
 ## Troubleshooting
 
-### High Queue Sizes
+### Many Rejected Requests
 
 ```bash
-# Check current queue status
-curl http://localhost:8080/api/performance/metrics
+# Allowed and denied requests per key
+curl -H "Authorization: Bearer $TOKEN" http://localhost:8080/metrics
 
-# If queues are consistently full:
-# 1. Increase leak rate (if downstream can handle it)
-# 2. Increase queue capacity (for burst tolerance)
+# If a bucket is full all the time:
+# 1. Increase the leak rate (if downstream can handle it)
+# 2. Increase the capacity (for burst tolerance)
 # 3. Scale downstream services
-# 4. Add circuit breakers
-```
-
-### Performance Issues
-
-```bash
-# Monitor processing times
-curl http://localhost:8080/api/performance/realtime
-
-# Leaky bucket adds small overhead for queue management
-# Typical impact: 1-2ms additional latency per request
 ```

@@ -13,6 +13,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
+import javax.crypto.SecretKey;
 import java.text.ParseException;
 import java.time.Instant;
 import java.util.Date;
@@ -30,25 +31,11 @@ public class AdminTokenService {
     private static final Logger logger = LoggerFactory.getLogger(AdminTokenService.class);
 
     private final AdminSecurityProperties properties;
-    private final byte[] signingKeyBytes;
+    private final SecretKey signingKey;
 
     public AdminTokenService(AdminSecurityProperties properties) {
         this.properties = properties;
-        String signingKey = properties.getJwt().getSigningKey();
-        if (signingKey == null || signingKey.isBlank()) {
-            throw new IllegalStateException(
-                "sentinel.security.admin.jwt.signing-key is required. " +
-                "Set ADMIN_JWT_SIGNING_KEY environment variable.");
-        }
-        // Pad key to minimum 256 bits (32 bytes) for HMAC-SHA256
-        byte[] rawBytes = signingKey.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        if (rawBytes.length < 32) {
-            byte[] padded = new byte[32];
-            System.arraycopy(rawBytes, 0, padded, 0, rawBytes.length);
-            this.signingKeyBytes = padded;
-        } else {
-            this.signingKeyBytes = rawBytes;
-        }
+        this.signingKey = properties.getJwt().secretKey();
     }
 
     /**
@@ -77,7 +64,7 @@ public class AdminTokenService {
             JWSHeader header = new JWSHeader(JWSAlgorithm.HS256);
             SignedJWT signedJWT = new SignedJWT(header, claims);
 
-            JWSSigner signer = new MACSigner(signingKeyBytes);
+            JWSSigner signer = new MACSigner(signingKey);
             signedJWT.sign(signer);
 
             logger.debug("Issued JWT for user: {} with roles: {}", principal.username(), roleStrings);
@@ -102,7 +89,7 @@ public class AdminTokenService {
             AdminSecurityProperties.Jwt jwtConfig = properties.getJwt();
 
             // Verify signature
-            JWSVerifier verifier = new MACVerifier(signingKeyBytes);
+            JWSVerifier verifier = new MACVerifier(signingKey);
             if (!signedJWT.verify(verifier)) {
                 throw new InvalidTokenException("Invalid token signature");
             }

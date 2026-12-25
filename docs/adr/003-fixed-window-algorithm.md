@@ -106,14 +106,14 @@ end
 ### Configuration Examples
 ```properties
 # Memory-efficient API rate limiting
-ratelimiter.patterns.api:bulk:*.algorithm=FIXED_WINDOW
-ratelimiter.patterns.api:bulk:*.capacity=1000
-ratelimiter.patterns.api:bulk:*.refillRate=1  # window scaling factor
+ratelimiter.patterns.[api\:bulk\:*].algorithm=FIXED_WINDOW
+ratelimiter.patterns.[api\:bulk\:*].capacity=1000
+ratelimiter.patterns.[api\:bulk\:*].refillRate=1  # window scaling factor
 
 # User quotas with daily windows  
-ratelimiter.patterns.user:*.algorithm=FIXED_WINDOW
-ratelimiter.patterns.user:*.capacity=10000
-ratelimiter.patterns.user:*.windowDurationMs=86400000  # 24 hours
+ratelimiter.patterns.[user\:*].algorithm=FIXED_WINDOW
+ratelimiter.patterns.[user\:*].capacity=10000
+ratelimiter.patterns.[user\:*].windowDurationMs=86400000  # 24 hours
 ```
 
 ## Alternatives Considered
@@ -138,14 +138,14 @@ ratelimiter.patterns.user:*.windowDurationMs=86400000  # 24 hours
 ### From Token Bucket
 ```bash
 # Change algorithm, adjust capacity for window-based thinking
-curl -X POST http://localhost:8080/api/ratelimit/config/patterns/api:* \
+curl -H "Authorization: Bearer $TOKEN" -X POST http://localhost:8080/api/ratelimit/config/patterns/api:* \
   -d '{"capacity":3600,"algorithm":"FIXED_WINDOW"}'  # 1 req/sec over 1 hour
 ```
 
 ### From Sliding Window
 ```bash  
 # Direct migration with same capacity
-curl -X POST http://localhost:8080/api/ratelimit/config/patterns/api:* \
+curl -H "Authorization: Bearer $TOKEN" -X POST http://localhost:8080/api/ratelimit/config/patterns/api:* \
   -d '{"capacity":100,"algorithm":"FIXED_WINDOW"}'  # Same 100 req/window
 ```
 

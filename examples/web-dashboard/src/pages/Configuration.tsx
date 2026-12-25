@@ -1,353 +1,243 @@
-import { useState, useEffect } from "react";
-import { GlobalConfigCard } from "@/components/configuration/GlobalConfigCard";
-import { KeyConfigTable } from "@/components/configuration/KeyConfigTable";
-import { PatternConfigTable } from "@/components/configuration/PatternConfigTable";
-import { HierarchyVisualization } from "@/components/configuration/HierarchyVisualization";
-import { BulkOperations } from "@/components/configuration/BulkOperations";
-import { ConfigStats } from "@/components/configuration/ConfigStats";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Download, LayoutTemplate, Upload } from "lucide-react";
 import { toast } from "sonner";
-import { rateLimiterApi } from "@/services/rateLimiterApi";
+import { PageHeader } from "@/components/layout/PageHeader";
+import { DefaultLimitForm, type DefaultLimit } from "@/components/limits/DefaultLimitForm";
+import { ImportLimitsDialog } from "@/components/limits/ImportLimitsDialog";
+import type { LimitKind } from "@/components/limits/LimitDialog";
+import { LimitLookup } from "@/components/limits/LimitLookup";
+import { LimitTable } from "@/components/limits/LimitTable";
+import { Section } from "@/components/Section";
+import { Button } from "@/components/ui/button";
 import {
-  GlobalConfig,
-  KeyConfig,
-  PatternConfig,
-  ConfigStats as ConfigStatsType,
-  ConfigAlgorithm,
-} from "@/types/configuration";
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { downloadCsv } from "@/lib/csv";
+import { downloadJson } from "@/lib/download";
+import { csvColumns, limitsToCsv, parseLimitFile, templates, type LimitEntry, type ParsedLimits } from "@/lib/limitFiles";
+import type { Limit } from "@/lib/limits";
+import { rateLimiterApi, type RateLimiterConfig } from "@/services/rateLimiterApi";
+
+const api = {
+  key: {
+    save: (name: string, limit: Partial<Limit>) => rateLimiterApi.updateKeyConfig(name, limit as Limit),
+    remove: (name: string) => rateLimiterApi.deleteKeyConfig(name),
+  },
+  pattern: {
+    save: (name: string, limit: Partial<Limit>) => rateLimiterApi.updatePatternConfig(name, limit as Limit),
+    remove: (name: string) => rateLimiterApi.deletePatternConfig(name),
+  },
+};
 
 const Configuration = () => {
-  const [loading, setLoading] = useState(true);
-  const [globalConfig, setGlobalConfig] = useState<GlobalConfig>({
-    defaultCapacity: 10,
-    defaultRefillRate: 5,
-    cleanupInterval: 300,
-    algorithm: "token-bucket",
-  });
+  const [config, setConfig] = useState<RateLimiterConfig | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [importing, setImporting] = useState<(ParsedLimits & { source: string }) | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
 
-  const [keyConfigs, setKeyConfigs] = useState<KeyConfig[]>([]);
-  const [patternConfigs, setPatternConfigs] = useState<PatternConfig[]>([]);
-
-  const [stats, setStats] = useState<ConfigStatsType>({
-    totalKeyConfigs: 0,
-    totalPatternConfigs: 0,
-    mostUsedPattern: "user:*",
-    cacheHitRate: 94,
-    avgLookupTime: 3.2,
-  });
-
-  // Helper to convert API algorithm format to ConfigAlgorithm
-  const normalizeAlgorithm = (algorithm: string): ConfigAlgorithm => {
-    const normalized = algorithm.toLowerCase().replace('_', '-');
-    const valid: ConfigAlgorithm[] = ['token-bucket', 'sliding-window', 'fixed-window', 'leaky-bucket'];
-    return (valid.includes(normalized as ConfigAlgorithm) ? normalized : 'token-bucket') as ConfigAlgorithm;
-  };
-
-  // Load configuration from API
-  useEffect(() => {
-    const loadConfig = async () => {
-      try {
-        const config = await rateLimiterApi.getConfig();
-        
-        // Set global config (algorithm defaults to token-bucket as backend doesn't expose it)
-        setGlobalConfig({
-          defaultCapacity: config.capacity,
-          defaultRefillRate: config.refillRate,
-          cleanupInterval: config.cleanupIntervalMs / 1000,
-          algorithm: 'token-bucket', // Backend doesn't expose global algorithm yet
-        });
-
-        // Convert keyConfigs to KeyConfig array
-        const keys: KeyConfig[] = Object.entries(config.keyConfigs || {}).map(([keyName, keyConfig], index) => ({
-          id: `key-${index}`,
-          keyName,
-          capacity: keyConfig.capacity,
-          refillRate: keyConfig.refillRate,
-          algorithm: normalizeAlgorithm(keyConfig.algorithm || 'TOKEN_BUCKET'),
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString(),
-        }));
-        setKeyConfigs(keys);
-
-        // Convert patternConfigs to PatternConfig array
-        const patterns: PatternConfig[] = Object.entries(config.patternConfigs || {}).map(([pattern, patternConfig], index) => ({
-          id: `pattern-${index}`,
-          pattern,
-          description: `Rate limit configuration for ${pattern}`,
-          capacity: patternConfig.capacity,
-          refillRate: patternConfig.refillRate,
-          algorithm: normalizeAlgorithm(patternConfig.algorithm || 'TOKEN_BUCKET'),
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString(),
-        }));
-        setPatternConfigs(patterns);
-
-        // Update stats
-        setStats(prev => ({
-          ...prev,
-          totalKeyConfigs: keys.length,
-          totalPatternConfigs: patterns.length,
-        }));
-
-        setLoading(false);
-      } catch (error) {
-        console.error('Failed to load configuration:', error);
-        toast.error('Failed to load configuration from backend');
-        setLoading(false);
-      }
-    };
-
-    loadConfig();
+  const load = useCallback(async () => {
+    try {
+      setConfig(await rateLimiterApi.getConfig());
+      setFailed(false);
+    } catch (error) {
+      console.error("Failed to load the limits:", error);
+      setFailed(true);
+    }
   }, []);
 
-  const handleUpdateGlobalConfig = (config: GlobalConfig) => {
-    setGlobalConfig(config);
-    toast.success("Global configuration updated successfully");
-  };
+  useEffect(() => {
+    load();
+  }, [load]);
 
-  const handleAddKeyConfig = async (config: Omit<KeyConfig, "id" | "createdAt" | "updatedAt">) => {
+  /** Runs a change, then shows what the server has now, also after a partly failed change. */
+  const change = async (action: () => Promise<unknown>, done: string, problem: string) => {
     try {
-      await rateLimiterApi.updateKeyConfig(config.keyName, {
-        capacity: config.capacity,
-        refillRate: config.refillRate,
-        algorithm: config.algorithm.toUpperCase().replace('-', '_'),
-      });
-
-      const existingConfig = keyConfigs.find((c) => c.keyName === config.keyName);
-      const timestamp = new Date().toISOString();
-      const nextConfig: KeyConfig = {
-        ...config,
-        id: existingConfig?.id ?? Math.random().toString(36).substring(7),
-        createdAt: existingConfig?.createdAt ?? timestamp,
-        updatedAt: timestamp,
-      };
-
-      setKeyConfigs(
-        existingConfig
-          ? keyConfigs.map((c) => (c.keyName === config.keyName ? nextConfig : c))
-          : [...keyConfigs, nextConfig]
-      );
-      toast.success(existingConfig ? "Key configuration updated successfully" : "Key configuration added successfully");
+      await action();
+      toast.success(done);
+      return true;
     } catch (error) {
-      toast.error("Failed to add key configuration");
-      console.error(error);
+      console.error(problem, error);
+      toast.error(problem, { description: error instanceof Error ? error.message : undefined });
+      return false;
+    } finally {
+      await load();
     }
   };
 
-  const handleEditKeyConfig = async (
-    id: string,
-    config: Omit<KeyConfig, "id" | "createdAt" | "updatedAt">
-  ) => {
-    try {
-      const previousConfig = keyConfigs.find((c) => c.id === id);
-      if (!previousConfig) {
-        toast.error("Configuration not found");
-        return;
-      }
+  const saveDefault = ({ cleanupSeconds, ...limit }: DefaultLimit) =>
+    change(
+      () => rateLimiterApi.updateDefaultConfig({ ...limit, cleanupIntervalMs: cleanupSeconds * 1000 }),
+      "Default limit saved",
+      "The default limit was not saved",
+    );
 
-      await rateLimiterApi.updateKeyConfig(config.keyName, {
-        capacity: config.capacity,
-        refillRate: config.refillRate,
-        algorithm: config.algorithm.toUpperCase().replace('-', '_'),
-      });
+  const saveLimit = (kind: LimitKind) => (name: string, limit: Limit, previousName?: string) =>
+    change(
+      async () => {
+        await api[kind].save(name, limit);
+        if (previousName && previousName !== name) await api[kind].remove(previousName);
+      },
+      `Limit for ${name} saved`,
+      `The limit for ${name} was not saved`,
+    );
 
-      if (previousConfig.keyName !== config.keyName) {
-        await rateLimiterApi.deleteKeyConfig(previousConfig.keyName);
-      }
-
-      const timestamp = new Date().toISOString();
-      const collidedConfig = keyConfigs.find((c) => c.keyName === config.keyName && c.id !== id);
-      const updatedConfig: KeyConfig = {
-        ...config,
-        id: collidedConfig?.id ?? id,
-        createdAt: previousConfig.createdAt,
-        updatedAt: timestamp,
-      };
-
-      setKeyConfigs(() => {
-        const remainingConfigs = keyConfigs.filter((c) => c.id !== id && c.keyName !== config.keyName);
-        return [...remainingConfigs, updatedConfig];
-      });
-      toast.success("Key configuration updated successfully");
-    } catch (error) {
-      toast.error("Failed to update key configuration");
-      console.error(error);
-    }
+  const deleteLimit = (kind: LimitKind) => async (name: string) => {
+    await change(
+      () => api[kind].remove(name),
+      `Limit for ${name} deleted`,
+      `The limit for ${name} was not deleted`,
+    );
   };
 
-  const handleDeleteKeyConfig = async (id: string) => {
-    const config = keyConfigs.find(c => c.id === id);
-    if (!config) return;
-    
-    try {
-      await rateLimiterApi.deleteKeyConfig(config.keyName);
-      setKeyConfigs(keyConfigs.filter((c) => c.id !== id));
-      toast.success("Key configuration deleted");
-    } catch (error) {
-      toast.error("Failed to delete key configuration");
-      console.error(error);
-    }
-  };
-
-  const handleAddPatternConfig = async (
-    config: Omit<PatternConfig, "id" | "createdAt" | "updatedAt">
-  ) => {
-    try {
-      await rateLimiterApi.updatePatternConfig(config.pattern, {
-        capacity: config.capacity,
-        refillRate: config.refillRate,
-        algorithm: config.algorithm.toUpperCase().replace('-', '_'),
-      });
-
-      const existingConfig = patternConfigs.find((c) => c.pattern === config.pattern);
-      const timestamp = new Date().toISOString();
-      const nextConfig: PatternConfig = {
-        ...config,
-        id: existingConfig?.id ?? Math.random().toString(36).substring(7),
-        createdAt: existingConfig?.createdAt ?? timestamp,
-        updatedAt: timestamp,
-      };
-
-      setPatternConfigs(
-        existingConfig
-          ? patternConfigs.map((c) => (c.pattern === config.pattern ? nextConfig : c))
-          : [...patternConfigs, nextConfig]
-      );
-      toast.success(existingConfig ? "Pattern configuration updated successfully" : "Pattern configuration added successfully");
-    } catch (error) {
-      toast.error("Failed to add pattern configuration");
-      console.error(error);
-    }
-  };
-
-  const handleEditPatternConfig = async (
-    id: string,
-    config: Omit<PatternConfig, "id" | "createdAt" | "updatedAt">
-  ) => {
-    try {
-      const previousConfig = patternConfigs.find((c) => c.id === id);
-      if (!previousConfig) {
-        toast.error("Configuration not found");
-        return;
-      }
-
-      await rateLimiterApi.updatePatternConfig(config.pattern, {
-        capacity: config.capacity,
-        refillRate: config.refillRate,
-        algorithm: config.algorithm.toUpperCase().replace('-', '_'),
-      });
-
-      if (previousConfig.pattern !== config.pattern) {
-        await rateLimiterApi.deletePatternConfig(previousConfig.pattern);
-      }
-
-      const timestamp = new Date().toISOString();
-      const collidedConfig = patternConfigs.find((c) => c.pattern === config.pattern && c.id !== id);
-      const updatedConfig: PatternConfig = {
-        ...config,
-        id: collidedConfig?.id ?? id,
-        createdAt: previousConfig.createdAt,
-        updatedAt: timestamp,
-      };
-
-      setPatternConfigs(() => {
-        const remainingConfigs = patternConfigs.filter((c) => c.id !== id && c.pattern !== config.pattern);
-        return [...remainingConfigs, updatedConfig];
-      });
-      toast.success("Pattern configuration updated successfully");
-    } catch (error) {
-      toast.error("Failed to update pattern configuration");
-      console.error(error);
-    }
-  };
-
-  const handleDeletePatternConfig = async (id: string) => {
-    const config = patternConfigs.find(c => c.id === id);
-    if (!config) return;
-    
-    try {
-      await rateLimiterApi.deletePatternConfig(config.pattern);
-      setPatternConfigs(patternConfigs.filter((c) => c.id !== id));
-      toast.success("Pattern configuration deleted");
-    } catch (error) {
-      toast.error("Failed to delete pattern configuration");
-      console.error(error);
-    }
-  };
-
-  const handleExportJSON = () => {
-    const data = {
-      globalConfig,
-      keyConfigs,
-      patternConfigs,
-      exportedAt: new Date().toISOString(),
-    };
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `rate-limiter-config-${Date.now()}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-    toast.success("Configuration exported successfully");
-  };
-
-  const handleImportJSON = (file: File) => {
-    const reader = new FileReader();
-    reader.onload = (e) => {
+  const importLimits = async (entries: LimitEntry[]) => {
+    const problems: string[] = [];
+    for (const { kind, name, ...limit } of entries) {
       try {
-        const data = JSON.parse(e.target?.result as string);
-        if (data.globalConfig) setGlobalConfig(data.globalConfig);
-        if (data.keyConfigs) setKeyConfigs(data.keyConfigs);
-        if (data.patternConfigs) setPatternConfigs(data.patternConfigs);
-        toast.success("Configuration imported successfully");
+        await api[kind].save(name, limit);
       } catch (error) {
-        toast.error("Failed to import configuration. Invalid JSON format.");
+        console.error(`Failed to save the limit for ${name}:`, error);
+        problems.push(name);
       }
-    };
-    reader.readAsText(file);
-  };
-
-  const handleImportCSV = (file: File) => {
-    toast.info("CSV import feature coming soon");
+    }
+    const added = entries.length - problems.length;
+    if (added > 0) toast.success(`${added} ${added === 1 ? "limit" : "limits"} added`);
+    if (problems.length > 0) toast.error(`Not added: ${problems.join(", ")}`);
+    await load();
   };
 
   return (
-    <div className="space-y-6 animate-fade-in">
-      <div>
-        <h2 className="text-3xl font-bold tracking-tight text-foreground">
-          Configuration Management
-        </h2>
-        <p className="text-muted-foreground">
-          Manage rate limiting rules with flexible hierarchical configuration
-        </p>
-      </div>
-
-      <GlobalConfigCard config={globalConfig} onUpdate={handleUpdateGlobalConfig} />
-
-      <KeyConfigTable
-        configs={keyConfigs}
-        onAdd={handleAddKeyConfig}
-        onEdit={handleEditKeyConfig}
-        onDelete={handleDeleteKeyConfig}
+    <>
+      <PageHeader
+        title="Configuration"
+        description="Limits for all keys, for groups of keys and for single keys. Changes apply to the next request."
+        actions={
+          config && (
+            <>
+              <input
+                ref={fileInput}
+                type="file"
+                accept=".csv,.json,text/csv,application/json"
+                className="hidden"
+                aria-label="File with limits"
+                onChange={async (e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = "";
+                  if (file) setImporting({ source: file.name, ...parseLimitFile(file.name, await file.text(), config) });
+                }}
+              />
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="outline">
+                    <LayoutTemplate aria-hidden="true" />
+                    Templates
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="max-w-80">
+                  {templates.map(({ name, description, entries }) => (
+                    <DropdownMenuItem
+                      key={name}
+                      onSelect={() => setImporting({ source: `the ${name} template`, entries, problems: [] })}
+                    >
+                      <span>
+                        <span className="block font-medium">{name}</span>
+                        <span className="block text-muted-foreground">{description}</span>
+                      </span>
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="outline">
+                    <Upload aria-hidden="true" />
+                    Import
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem onSelect={() => fileInput.current?.click()}>CSV or JSON file</DropdownMenuItem>
+                  <DropdownMenuItem
+                    onSelect={() =>
+                      downloadCsv("limits-example.csv", [
+                        csvColumns,
+                        ["pattern", "user:*", 60, 10, "TOKEN_BUCKET"],
+                        ["key", "user:4821", 200, 20, "SLIDING_WINDOW"],
+                      ])
+                    }
+                  >
+                    Download a CSV example
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="outline">
+                    <Download aria-hidden="true" />
+                    Export
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem onSelect={() => downloadCsv("sentinelflow-limits.csv", limitsToCsv(config))}>
+                    CSV
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => downloadJson("sentinelflow-limits.json", config)}>
+                    JSON
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </>
+          )
+        }
       />
 
-      <PatternConfigTable
-        configs={patternConfigs}
-        onAdd={handleAddPatternConfig}
-        onEdit={handleEditPatternConfig}
-        onDelete={handleDeletePatternConfig}
-      />
-
-      <HierarchyVisualization />
-
-      <BulkOperations
-        onExportJSON={handleExportJSON}
-        onImportJSON={handleImportJSON}
-        onImportCSV={handleImportCSV}
-      />
-
-      <ConfigStats stats={stats} />
-    </div>
+      {!config ? (
+        failed ? (
+          <div className="space-y-4">
+            <p>The limits could not be loaded. Check that the server is running.</p>
+            <Button onClick={load}>Load again</Button>
+          </div>
+        ) : (
+          <p className="text-muted-foreground">Loading limits</p>
+        )
+      ) : (
+        <>
+          {importing && (
+            <ImportLimitsDialog
+              {...importing}
+              config={config}
+              onImport={importLimits}
+              onClose={() => setImporting(null)}
+            />
+          )}
+          <LimitLookup config={config} />
+          <Section title="Default limit" description="For every key without a limit of its own.">
+            <DefaultLimitForm config={config} onSave={saveDefault} />
+          </Section>
+          <LimitTable
+            kind="pattern"
+            title="Groups of keys"
+            description="One pattern sets the same limit for each key it matches. Every key still counts on its own."
+            empty="No patterns yet. Add one, for example search:*, to limit many keys the same way."
+            limits={config.patternConfigs ?? {}}
+            defaults={config}
+            onSave={saveLimit("pattern")}
+            onDelete={deleteLimit("pattern")}
+          />
+          <LimitTable
+            kind="key"
+            title="Single keys"
+            description="For keys that need more or less than their group."
+            empty="No single keys yet. All keys use a pattern or the default limit."
+            limits={config.keyConfigs ?? {}}
+            defaults={config}
+            onSave={saveLimit("key")}
+            onDelete={deleteLimit("key")}
+          />
+        </>
+      )}
+    </>
   );
 };
 
