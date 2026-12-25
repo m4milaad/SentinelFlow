@@ -62,7 +62,7 @@ Images are pushed to GitHub Container Registry with tags:
 
 ## Security Features
 
-- **Dependency Scanning**: OWASP Dependency Check with CVSS threshold of 7
+- **Dependency Scanning**: Snyk when the `SNYK_TOKEN` secret is set, otherwise Trivy; OWASP Dependency Check (CVSS threshold of 7) in manual runs
 - **Container Scanning**: Trivy vulnerability scanner for Docker images
 - **Code Analysis**: SpotBugs static analysis for potential security issues
 - **SARIF Integration**: Security results uploaded to GitHub Security tab
@@ -72,7 +72,7 @@ Images are pushed to GitHub Container Registry with tags:
 Code coverage is collected using JaCoCo and can be integrated with external services like Codecov. The pipeline:
 - Generates HTML and XML coverage reports
 - Enforces minimum coverage thresholds
-- Uploads coverage data as artifacts
+- Uploads coverage data as artifacts, and to Codecov when the `CODECOV_TOKEN` secret is set
 - Fails builds that don't meet coverage requirements
 
 ## Maven Plugins Configuration

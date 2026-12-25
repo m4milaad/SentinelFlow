@@ -39,6 +39,8 @@ jobs:
   test:
     name: Test & Code Coverage
     runs-on: ubuntu-latest
+    env:
+      HAS_CODECOV: ${{ secrets.CODECOV_TOKEN != '' }}
     
     services:
       redis:
@@ -105,6 +107,7 @@ jobs:
       run: ./mvnw jacoco:check
 
     - name: Upload coverage results to Codecov
+      if: env.HAS_CODECOV == 'true'
       uses: codecov/codecov-action@fb8b3582c8e4def4969c97caa2f19720cb33a72f # v7.0.0
       with:
         files: ./target/site/jacoco/jacoco.xml
@@ -164,8 +167,10 @@ jobs:
         path: target/spotbugsXml.xml
 
   security-scan:
-    name: Snyk Security Scanning
+    name: Dependency Security Scanning
     runs-on: ubuntu-latest
+    env:
+      HAS_SNYK: ${{ secrets.SNYK_TOKEN != '' }}
     needs: test
     if: >-
       github.event_name == 'push' ||
@@ -197,23 +202,28 @@ jobs:
         key: ${{ runner.os }}-m2-${{ hashFiles('**/pom.xml') }}
         restore-keys: ${{ runner.os }}-m2
         
-    - name: Install Snyk CLI
-      run: npm install --global snyk@1.1306.1
+    # Snyk needs an account. Without its token Trivy guards the same dependencies.
+    - name: Scan dependencies with Trivy
+      if: env.HAS_SNYK != 'true'
+      uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+      with:
+        scan-type: fs
+        scan-ref: .
+        scanners: vuln
+        severity: 'UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL'
+        ignore-unfixed: true
+        exit-code: '1'
 
-    - name: Verify Snyk authentication
-      env:
-        SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
-      run: |
-        if [ -z "$SNYK_TOKEN" ]; then
-          echo "::error::SNYK_TOKEN is required for dependency vulnerability scanning"
-          exit 1
-        fi
+    - name: Install Snyk CLI
+      if: env.HAS_SNYK == 'true'
+      run: npm install --global snyk@1.1306.1
 
     - name: Prepare security reports
       run: mkdir -p target/security-reports
 
     - name: Scan Maven dependencies with Snyk
       id: snyk-maven
+      if: env.HAS_SNYK == 'true'
       continue-on-error: true
       env:
         SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
@@ -231,6 +241,7 @@ jobs:
 
     - name: Scan dashboard dependencies with Snyk
       id: snyk-dashboard
+      if: env.HAS_SNYK == 'true'
       continue-on-error: true
       working-directory: examples/web-dashboard
       env:
@@ -260,7 +271,7 @@ jobs:
         if-no-files-found: warn
 
     - name: Enforce Snyk security gate
-      if: always()
+      if: always() && env.HAS_SNYK == 'true'
       run: |
         if [[ "${{ steps.snyk-maven.outcome }}" != "success" ]]; then
           echo "::error::Snyk found Maven vulnerabilities, or the Maven scan failed"
