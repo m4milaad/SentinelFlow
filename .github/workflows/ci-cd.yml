@@ -128,7 +128,7 @@ jobs:
     name: Static Analysis
     runs-on: ubuntu-latest
     needs: test
-    if: github.event_name == 'workflow_dispatch' && inputs.run_static_analysis
+    if: github.event_name != 'workflow_dispatch' || inputs.run_static_analysis
     
     steps:
     - name: Checkout code
@@ -286,7 +286,7 @@ jobs:
     name: Load Testing
     runs-on: ubuntu-latest
     needs: test
-    if: github.event_name == 'workflow_dispatch' && inputs.run_load_test
+    if: github.event_name != 'workflow_dispatch' || inputs.run_load_test
     
     services:
       redis:
@@ -395,12 +395,13 @@ jobs:
         path: target/gatling/*/
 
   build-and-push:
-    name: Build & Push Docker Image
+    name: Docker Image
     runs-on: ubuntu-latest
     needs: [test]
-    if: >-
-      (github.event_name == 'workflow_dispatch' && inputs.build_and_push) ||
-      (github.event_name == 'push' && github.ref_type == 'tag')
+    if: github.event_name != 'workflow_dispatch' || inputs.build_and_push
+    env:
+      # Every other run only builds and scans the image
+      PUBLISH: ${{ github.event_name == 'workflow_dispatch' || github.ref_type == 'tag' }}
     
     permissions:
       contents: read
@@ -415,6 +416,7 @@ jobs:
       uses: docker/setup-buildx-action@bb05f3f5519dd87d3ba754cc423b652a5edd6d2c # v4.2.0
       
     - name: Log in to Container Registry
+      if: env.PUBLISH == 'true'
       uses: docker/login-action@abd2ef45e78c5afb21d64d4ca52ee8550d9572c7 # v4.5.1
       with:
         registry: ${{ env.REGISTRY }}
@@ -458,11 +460,15 @@ jobs:
 
     - name: Upload Trivy scan results
       uses: github/codeql-action/upload-sarif@e4fba868fa4b1b91e1fdab776edc8cfbe6e9fb81 # v4
-      if: always() && hashFiles('trivy-results.sarif') != ''
+      # Pull requests from forks and Dependabot may not write to the repository
+      if: >-
+        always() && hashFiles('trivy-results.sarif') != '' &&
+        !github.event.pull_request.head.repo.fork && github.actor != 'dependabot[bot]'
       with:
         sarif_file: 'trivy-results.sarif'
 
     - name: Build and push Docker image
+      if: env.PUBLISH == 'true'
       uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a # v7.3.0
       with:
         context: .
@@ -476,26 +482,14 @@ jobs:
   quality-gate:
     name: Quality Gate
     runs-on: ubuntu-latest
-    needs: [test, static-analysis, security-scan, load-test]
-    if: always() && github.event_name == 'workflow_dispatch' && (inputs.run_static_analysis || inputs.run_security_scan || inputs.run_load_test)
+    needs: [test, static-analysis, security-scan, load-test, build-and-push]
+    if: always()
     
     steps:
     - name: Check quality gate status
+      env:
+        RESULTS: ${{ toJSON(needs) }}
       run: |
-        if [[ "${{ needs.test.result }}" != "success" ]]; then
-          echo "❌ Tests failed"
-          exit 1
-        fi
-        if [[ "${{ needs.static-analysis.result }}" != "success" && "${{ needs.static-analysis.result }}" != "skipped" ]]; then
-          echo "❌ Static analysis failed"
-          exit 1
-        fi
-        if [[ "${{ needs.security-scan.result }}" != "success" && "${{ needs.security-scan.result }}" != "skipped" ]]; then
-          echo "❌ Security scan failed"
-          exit 1
-        fi
-        if [[ "${{ needs.load-test.result }}" != "success" && "${{ needs.load-test.result }}" != "skipped" ]]; then
-          echo "❌ Load testing failed"
-          exit 1
-        fi
-        echo "✅ All quality gates passed"
+        # A skipped job was not asked for in a manual run, or needs a job that failed
+        jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$RESULTS"
+        jq -e 'all(.[]; .result == "success" or .result == "skipped")' <<< "$RESULTS" > /dev/null

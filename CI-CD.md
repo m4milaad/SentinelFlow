@@ -29,13 +29,15 @@ The pipeline enforces the following quality gates:
 Triggered on:
 - Push to `main` or `develop` branches
 - Pull requests to `main` or `develop` branches
-- Manual dispatch
+- Version tags (`v*`)
+- Manual dispatch, with only the jobs you select
 
 **Jobs:**
 - `test` - Runs tests with Redis service and generates coverage reports
 - `static-analysis` - Runs SpotBugs, PMD, and Checkstyle analysis
 - `security-scan` - Performs OWASP dependency vulnerability scanning
-- `build-and-push` - Builds and pushes Docker images (only on push to main/develop)
+- `load-test` - Runs the basic load test and the stress test
+- `build-and-push` - Builds and scans the Docker image. Publishes it only for version tags and manual runs
 - `quality-gate` - Validates all quality gates
 
 ### Pipeline Validation (`.github/workflows/pipeline-test.yml`)
