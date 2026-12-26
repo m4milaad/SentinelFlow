@@ -70,11 +70,3 @@ export interface Schedule {
   createdAt: Date;
   updatedAt: Date;
 }
-
-export interface ScheduleStats {
-  totalSchedules: number;
-  activeSchedules: number;
-  recurringSchedules: number;
-  oneTimeSchedules: number;
-  eventDrivenSchedules: number;
-}
