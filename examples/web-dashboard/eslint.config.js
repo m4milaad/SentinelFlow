@@ -5,13 +5,14 @@ import reactRefresh from "eslint-plugin-react-refresh";
 import tseslint from "typescript-eslint";
 
 export default tseslint.config(
-  { ignores: ["dist"] },
+  { ignores: ["dist", "coverage"] },
   {
-    extends: [js.configs.recommended, ...tseslint.configs.recommended],
+    extends: [js.configs.recommended, ...tseslint.configs.recommendedTypeChecked],
     files: ["**/*.{ts,tsx}"],
     languageOptions: {
       ecmaVersion: 2020,
       globals: globals.browser,
+      parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },
     },
     plugins: {
       "react-hooks": reactHooks,
@@ -22,13 +23,15 @@ export default tseslint.config(
       // The generated UI primitives intentionally colocate component helpers
       // and hooks; Vite still reloads these modules correctly.
       "react-refresh/only-export-components": "off",
-      "@typescript-eslint/no-unused-vars": "off",
-      // React Hooks 7 adds compiler-oriented rules that were not part of this
-      // project's previous lint contract. Adopt them separately from the
-      // security-driven dependency upgrade.
-      "react-hooks/purity": "off",
+      // React ignores what an event handler returns. The handlers catch their own errors.
+      "@typescript-eslint/no-misused-promises": ["error", { checksVoidReturn: { attributes: false } }],
+      // Pages load their data when they open, which this rule reports
       "react-hooks/set-state-in-effect": "off",
-      "react-hooks/static-components": "off",
     },
+  },
+  {
+    // Fills in browser methods on prototypes, never calls them unbound
+    files: ["src/test/setup.ts"],
+    rules: { "@typescript-eslint/unbound-method": "off" },
   },
 );

@@ -37,7 +37,7 @@ const Login = () => {
     setError("");
     setIsSubmitting(true);
     try {
-      await rateLimiterApi.login(String(form.get("username")), String(form.get("password")));
+      await rateLimiterApi.login(form.get("username") as string, form.get("password") as string);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Login failed");
       setIsSubmitting(false);

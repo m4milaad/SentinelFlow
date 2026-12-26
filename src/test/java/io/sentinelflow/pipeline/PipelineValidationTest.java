@@ -75,9 +75,10 @@ class PipelineValidationTest {
         Path pomPath = Paths.get("pom.xml");
         String pomContent = Files.readString(pomPath);
         
-        // Check for coverage threshold
-        assertTrue(pomContent.contains("0.50") || pomContent.contains("50"),
-            "Code coverage threshold should be set to 50%");
+        assertTrue(pomContent.contains("<jacoco.min.line.coverage>0.80<"),
+            "Line coverage threshold should be set to 80%");
+        assertTrue(pomContent.contains("<jacoco.min.branch.coverage>0.70<"),
+            "Branch coverage threshold should be set to 70%");
     }
 
     @Test

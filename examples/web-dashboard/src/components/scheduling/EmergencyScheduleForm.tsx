@@ -14,14 +14,14 @@ interface EmergencyScheduleFormProps {
 }
 
 export const EmergencyScheduleForm = ({ onClose, onSuccess }: EmergencyScheduleFormProps) => {
-  const [formData, setFormData] = useState<EmergencyScheduleRequest>({
+  const [formData, setFormData] = useState<EmergencyScheduleRequest>(() => ({
     name: `emergency-${Date.now()}`,
     keyPattern: '*',
     duration: 'PT1H',
     capacity: 100,
     refillRate: 10,
     reason: '',
-  });
+  }));
 
   const [loading, setLoading] = useState(false);
 

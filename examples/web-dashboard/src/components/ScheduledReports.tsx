@@ -141,7 +141,7 @@ export const ScheduledReports = () => {
   }, []);
 
   useEffect(() => {
-    load();
+    void load();
     const interval = setInterval(load, 30_000);
     return () => clearInterval(interval);
   }, [load]);
@@ -154,7 +154,7 @@ export const ScheduledReports = () => {
       console.error(problem, error);
       toast.error(problem, { description: message(error) });
     }
-    load();
+    void load();
   };
 
   return (
@@ -262,7 +262,7 @@ export const ScheduledReports = () => {
           onClose={() => setAdding(false)}
           onSaved={() => {
             setAdding(false);
-            load();
+            void load();
           }}
         />
       )}

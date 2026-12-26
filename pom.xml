@@ -18,8 +18,8 @@
         <java.version>25</java.version>
         <!-- A property, because a fixed value in the plugin configuration would win over -D -->
         <gatling.simulationClass>io.sentinelflow.loadtest.BasicLoadTest</gatling.simulationClass>
-        <jacoco.min.instruction.coverage>0.50</jacoco.min.instruction.coverage>
-        <jacoco.min.branch.coverage>0.50</jacoco.min.branch.coverage>
+        <jacoco.min.line.coverage>0.80</jacoco.min.line.coverage>
+        <jacoco.min.branch.coverage>0.70</jacoco.min.branch.coverage>
         <maven.project.sourceRoots.warningsDisabled>true</maven.project.sourceRoots.warningsDisabled>
         <!-- Security overrides newer than the Spring Boot 4.2.1 dependency BOM. -->
         <jackson-2-bom.version>2.23.1</jackson-2-bom.version>
@@ -201,9 +201,9 @@
                             <element>BUNDLE</element>
                             <limits>
                                 <limit>
-                                    <counter>INSTRUCTION</counter>
+                                    <counter>LINE</counter>
                                     <value>COVEREDRATIO</value>
-                                    <minimum>${jacoco.min.instruction.coverage}</minimum>
+                                    <minimum>${jacoco.min.line.coverage}</minimum>
                                 </limit>
                                 <limit>
                                     <counter>BRANCH</counter>
@@ -247,6 +247,7 @@
                     <effort>Max</effort>
                     <threshold>Medium</threshold>
                     <xmlOutput>true</xmlOutput>
+                    <htmlOutput>true</htmlOutput>
                     <excludeFilterFile>spotbugs-exclude.xml</excludeFilterFile>
                 </configuration>
             </plugin>

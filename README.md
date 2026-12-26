@@ -13,7 +13,10 @@
 [![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.2.1-brightgreen.svg)](https://spring.io/projects/spring-boot)
 [![Redis](https://img.shields.io/badge/Redis-8.x-red.svg)](https://redis.io/)
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE.md)
-[![Build Status](https://github.com/m4milaad/sentinelflow/workflows/CI%2FCD%20Pipeline/badge.svg)](https://github.com/m4milaad/sentinelflow/actions)
+[![CI/CD Pipeline](https://github.com/m4milaad/SentinelFlow/actions/workflows/ci-cd.yml/badge.svg?branch=main)](https://github.com/m4milaad/SentinelFlow/actions/workflows/ci-cd.yml)
+[![Security: CodeQL and secret scan](https://github.com/m4milaad/SentinelFlow/actions/workflows/security.yml/badge.svg?branch=main)](https://github.com/m4milaad/SentinelFlow/actions/workflows/security.yml)
+[![Backend coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fm4milaad%2FSentinelFlow%2Fbadges%2Fbackend-coverage.json)](CI-CD.md#what-blocks-a-merge)
+[![Dashboard coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fm4milaad%2FSentinelFlow%2Fbadges%2Fdashboard-coverage.json)](CI-CD.md#what-blocks-a-merge)
 
 [Quick start](#quick-start) · [Installation](#installation) · [Dashboard](#web-dashboard) · [API reference](#api-endpoints) · [Documentation](#documentation)
 
@@ -831,7 +834,12 @@ The following figures are project-reported results, not guaranteed performance. 
 
 # Run load tests
 ./mvnw test -Dtest=PerformanceTest
+
+# Dashboard tests, in examples/web-dashboard
+npm run test:coverage
 ```
+
+The [CI/CD guide](CI-CD.md) lists every check, how to run it locally and what blocks a merge.
 
 ### Load Testing
 
@@ -861,8 +869,8 @@ The project includes comprehensive integration tests using Testcontainers:
 # Run tests (requires Docker for integration tests)
 ./mvnw test
 
-# Check code style
-./mvnw checkstyle:check
+# Report on code style
+./mvnw checkstyle:checkstyle
 ```
 
 ### Development Setup
@@ -884,8 +892,8 @@ java -version  # Should show OpenJDK 25.x.x
 
 ### Code Quality
 
-- **Code Style**: Run `./mvnw checkstyle:check` before committing
-- **Test Coverage**: Maintain >80% coverage (currently >85%)
+- **Code Style**: `./mvnw checkstyle:checkstyle` writes a report
+- **Test Coverage**: At least 80% of lines and 70% of branches, and every new line
 - **Performance**: Load test critical paths before major changes
 - **Documentation**: Update README and JavaDoc for public APIs
 

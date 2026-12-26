@@ -1,146 +1,152 @@
-# CI/CD Pipeline Documentation
+# CI/CD pipeline
 
-This document describes the CI/CD pipeline setup for the SentinelFlow project.
-
-## Pipeline Overview
-
-The CI/CD pipeline is implemented using GitHub Actions and includes the following stages:
-
-1. **Test & Code Coverage** - Runs all tests and generates code coverage reports
-2. **Static Analysis** - Performs code quality analysis using SpotBugs, PMD, and Checkstyle
-3. **Security Scanning** - Scans dependencies for known vulnerabilities using OWASP
-4. **Docker Build & Push** - Builds and pushes Docker images to GitHub Container Registry
-5. **Quality Gate** - Enforces quality thresholds and fails the build if not met
-
-## Quality Gates
-
-The pipeline enforces the following quality gates:
-
-- **Code Coverage**: Minimum 50% instruction coverage and 50% branch coverage
-- **Tests**: All tests must pass
-- **Static Analysis**: SpotBugs and PMD checks must pass
-- **Security**: No high/critical vulnerabilities (CVSS >= 7)
-- **Build**: Application must compile successfully
+Every check runs on GitHub Actions with free tools. The only credential is the `GITHUB_TOKEN` that GitHub creates for each run: there are no accounts, API tokens or licences to set up.
 
 ## Workflows
 
-### Main CI/CD Pipeline (`.github/workflows/ci-cd.yml`)
+| File | Runs on | Purpose |
+| --- | --- | --- |
+| [`ci-cd.yml`](.github/workflows/ci-cd.yml) | Pull requests, pushes to `main` and `develop`, version tags, weekly, by hand | Build, tests, coverage, static analysis, dependencies, load test, Docker image |
+| [`security.yml`](.github/workflows/security.yml) | Pull requests, pushes to `main`, weekly, by hand | CodeQL and the search for credentials |
+| [`dependabot.yml`](.github/dependabot.yml) | Weekly | Update pull requests for Maven, npm, Docker and GitHub Actions |
 
-Triggered on:
-- Push to `main` or `develop` branches
-- Pull requests to `main` or `develop` branches
-- Version tags (`v*`)
-- Manual dispatch, with only the jobs you select
+The weekly runs find vulnerabilities that became known after the last change.
 
-**Jobs:**
-- `test` - Runs tests with Redis service and generates coverage reports
-- `static-analysis` - Runs SpotBugs, PMD, and Checkstyle analysis
-- `security-scan` - Performs OWASP dependency vulnerability scanning
-- `load-test` - Runs the basic load test and the stress test
-- `build-and-push` - Builds and scans the Docker image. Publishes it only for version tags and manual runs
-- `quality-gate` - Validates all quality gates
+### Jobs
 
-### Pipeline Validation (`.github/workflows/pipeline-test.yml`)
+| Job | What it does | Artifact |
+| --- | --- | --- |
+| Test & Code Coverage | Compiles, runs all backend tests with Redis, checks coverage with JaCoCo | `test-results` |
+| Dashboard | npm audit, type check, ESLint, Vitest with coverage, production build | `dashboard-coverage` |
+| Static Analysis | SpotBugs, PMD, Checkstyle | `static-analysis` |
+| Dependency Security Scanning | Trivy on Maven and npm dependencies, the Dockerfile and the Kubernetes files | `security-repository` |
+| Load Testing | Basic load test and stress test against a running server | `load-test-results`, `gatling-reports` |
+| Docker Image | Builds the image and scans it with Trivy | `security-image` |
+| Publish Docker Image | Pushes to GitHub Container Registry, only for version tags and on request, after all checks passed | |
+| Quality Gate | Fails when any job above failed | |
+| Coverage Badges | Updates the numbers in the README, only for pushes to `main` | |
+| CodeQL | Security analysis of Java and TypeScript | Security tab |
+| Secret Scan | Gitleaks on the whole history | `secret-scan` |
 
-Triggered on:
-- Workflow dispatch
-- Changes to workflow files or pom.xml
+Each run has a summary page with the numbers. Artifacts are at the bottom of the same page and are kept for 14 days, also when a check failed.
 
-Validates that the pipeline configuration is correct and all required tools are properly configured.
+## What blocks a merge
 
-## Docker Image
+| Check | Limit | Set in |
+| --- | --- | --- |
+| Compiling, type check, all tests, builds | Must pass | |
+| Backend coverage | 80% of lines, 70% of branches | `pom.xml` |
+| Dashboard coverage | 89% of lines, 88% of statements, 83% of functions, 78% of branches | `examples/web-dashboard/vite.config.ts` |
+| Coverage of new lines | Every new or changed line with code, in pull requests | `scripts/ci/report.py` |
+| ESLint | No errors and no warnings | `examples/web-dashboard/eslint.config.js` |
+| SpotBugs, PMD | No findings | `spotbugs-exclude.xml`, `pmd-ruleset.xml` |
+| Vulnerabilities | None that has a fix, at any severity | `scripts/ci/report.py` |
+| Unsafe settings in Docker and Kubernetes files | None that is high or critical | `scripts/ci/report.py` |
+| Credentials | None | `.gitleaksignore` |
 
-The pipeline builds multi-stage Docker images with:
-- Build stage using `eclipse-temurin:25-jdk`
-- Runtime stage using `eclipse-temurin:25-jre`
-- Non-root user for security
-- Health check configuration
-- Optimized JVM settings for containers
+The dashboard limits are just below what the tests reach today. Raise them when coverage grows, never lower them.
 
-Images are pushed to GitHub Container Registry with tags:
-- `latest` (for main branch)
-- `<branch-name>` (for branch builds)
-- `<branch-name>-<sha>` (for commit-specific builds)
+Shown, but not blocking:
 
-## Security Features
+- Vulnerabilities without a fix, because there is no update to install. They are listed in the summary.
+- Checkstyle, because the code has never followed that style.
 
-- **Dependency Scanning**: Snyk when the `SNYK_TOKEN` secret is set, otherwise Trivy; OWASP Dependency Check (CVSS threshold of 7) in manual runs
-- **Container Scanning**: Trivy vulnerability scanner for Docker images. An image is only published after it passed
-- **Code Analysis**: SpotBugs static analysis for potential security issues
-- **SARIF Integration**: Security results uploaded to GitHub Security tab
+GitHub only refuses the merge once the [repository settings](#repository-settings) require these checks.
 
-## Coverage Reporting
+## Run the checks locally
 
-Code coverage is collected using JaCoCo and can be integrated with external services like Codecov. The pipeline:
-- Generates HTML and XML coverage reports
-- Enforces minimum coverage thresholds
-- Uploads coverage data as artifacts, and to Codecov when the `CODECOV_TOKEN` secret is set
-- Fails builds that don't meet coverage requirements
-
-## Maven Plugins Configuration
-
-The following plugins are configured in `pom.xml`:
-
-- **JaCoCo** (`jacoco-maven-plugin`): Code coverage analysis
-- **SpotBugs** (`spotbugs-maven-plugin`): Static analysis for bugs
-- **PMD** (`maven-pmd-plugin`): Code quality analysis
-- **Checkstyle** (`maven-checkstyle-plugin`): Code style checking
-- **OWASP** (`dependency-check-maven`): Dependency vulnerability scanning
-
-## Running Locally
-
-To run the same checks locally:
+Backend, with Java 25 and Docker:
 
 ```bash
-# Full build with coverage
-./mvnw clean verify -Pcoverage
-
-# Static analysis
-./mvnw clean compile spotbugs:check pmd:check
-
-# Security scan
-./mvnw org.owasp:dependency-check-maven:check
-
-# Code style check
-./mvnw checkstyle:check
+./mvnw clean verify                                          # tests and coverage limits
+./mvnw compile spotbugs:check pmd:check checkstyle:checkstyle
 ```
 
-## Pipeline Tests
+Dashboard, in `examples/web-dashboard`, with Node.js 24:
 
-The pipeline includes validation tests in `src/test/java/dev/m4milaad/sentinelflow/pipeline/`:
-
-- `PipelineValidationTest` - Validates pipeline configuration and file structure
-- `DockerImageTest` - Tests Docker configuration and image requirements
-
-These tests ensure that the CI/CD setup is correct and will work as expected.
-
-## Troubleshooting
-
-### Common Issues
-
-1. **Coverage Threshold Failures**: Ensure new code has adequate test coverage
-2. **Static Analysis Violations**: Fix SpotBugs or PMD reported issues
-3. **Security Vulnerabilities**: Update dependencies or add suppressions to `owasp-suppressions.xml`
-4. **Docker Build Failures**: Check Dockerfile syntax and build context
-
-### Suppressing False Positives
-
-Security scan false positives can be suppressed by adding entries to `owasp-suppressions.xml`:
-
-```xml
-<suppress>
-    <notes>Explanation of why this is a false positive</notes>
-    <packageUrl regex="true">^pkg:maven/group/artifact/.*$</packageUrl>
-    <cve>CVE-YYYY-NNNNN</cve>
-</suppress>
+```bash
+npm ci
+npm audit --audit-level=low
+npm run typecheck
+npm run lint                 # npm run lint:fix repairs what it can
+npm run test:coverage        # npm run test:watch while you work
+npm run build
 ```
 
-## Future Enhancements
+Security, with Docker. Run `./mvnw dependency:resolve` first, because Trivy reads the versions from `~/.m2`:
 
-Potential improvements to the pipeline:
+```bash
+docker run --rm -v "$PWD:/src" -v "$HOME/.m2:/root/.m2" -w /src aquasec/trivy:0.77.0 \
+  fs --scanners vuln,misconfig --ignorefile .trivyignore.yaml .
 
-- Integration with SonarQube for additional code quality metrics
-- Deployment to staging/production environments
-- Performance testing automation
-- Integration with monitoring and alerting systems
-- Advanced security scanning with additional tools
+docker build -t sentinelflow:scan .
+docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.77.0 image --scanners vuln sentinelflow:scan
+
+docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.30.1 git /repo --redact
+```
+
+Workflow files:
+
+```bash
+docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12
+python3 -m unittest discover -s scripts/ci
+```
+
+## Reports
+
+| Report | After a local run | In the artifact |
+| --- | --- | --- |
+| Backend coverage | `target/site/jacoco/index.html` | `test-results` |
+| Dashboard coverage | `examples/web-dashboard/coverage/index.html` | `dashboard-coverage` |
+| SpotBugs | `target/site/spotbugs.html` | `static-analysis` |
+| Trivy | Terminal | `security-repository`, `security-image`: text, JSON and SARIF |
+
+Trivy and CodeQL findings are also under **Security > Code scanning**.
+
+## When a check fails
+
+| Message | What to do |
+| --- | --- |
+| Coverage checks have not been met | Add tests for the code you changed. The coverage report shows which lines did not run. |
+| Coverage of new lines | The summary lists each line. For Java, all branches of the line must run. |
+| A vulnerability with a fix | Update the package to the version in the "Update to" column. For a package that comes with another one, set its version in `pom.xml` or under `overrides` in `package.json`. |
+| A vulnerability in the Docker image | Update the base image in the `Dockerfile`. For an Alpine package, delete the Actions caches and run again: the cached layer has the old version. |
+| An unsafe setting | Follow the "What to do" column. |
+| Secrets | Revoke the credential first. It is public as soon as it is pushed, and removing it from the code does not change that. |
+| CodeQL alert | Open it under **Security > Code scanning**. It shows the path of the data and an example of a fix. |
+
+### Exceptions
+
+Only for findings that are wrong or cannot be fixed, always with the reason:
+
+- **Trivy:** `.trivyignore.yaml`, with a path or package and an `expired_at` date of at most 90 days. The build fails again after that date. Accepted findings stay in the summary.
+- **Gitleaks:** `.gitleaksignore`, one exact finding per line, only for text that never was a credential.
+- **SpotBugs:** `spotbugs-exclude.xml`.
+- **CodeQL:** dismiss the alert in the Security tab, with a comment.
+
+## Docker image
+
+The pipeline pushes to `ghcr.io/m4milaad/sentinelflow` for a version tag (`v1.2.3`), or when you start the workflow by hand with "Build and push Docker image". Tags are the version for a version tag, and otherwise the branch, the branch with the commit, and `latest` on `main`. Images are for amd64 and arm64. The scan covers the amd64 image; the arm64 one has the same JAR and Alpine packages.
+
+## Dependency updates
+
+Dependabot opens pull requests on Mondays. Minor and patch versions come together, each major version on its own. They run the same checks as any other pull request, and nothing is merged automatically. Read the release notes before merging a major version.
+
+`./mvnw org.owasp:dependency-check-maven:check` is still there for a second opinion, but it is not part of the pipeline: without an API key it downloads the vulnerability database for a long time.
+
+## Repository settings
+
+Workflows cannot switch these on. An administrator does it once:
+
+1. **Settings > Advanced Security**
+   - Enable Dependabot alerts and Dependabot security updates.
+   - Enable Secret Protection and push protection.
+   - Leave the default setup of CodeQL off. `security.yml` replaces it, and both together fail.
+2. **Settings > Rules > Rulesets > New branch ruleset**, enforcement active, target the default branch
+   - Require a pull request before merging. Direct pushes to `main` stop working.
+   - Require status checks: `Quality Gate`, `Secret Scan`, `CodeQL (java-kotlin)`, `CodeQL (javascript-typescript)`.
+   - Require code scanning results: CodeQL. Not Trivy: pull requests from forks and Dependabot cannot upload its results, and `Quality Gate` already covers it.
+   - Do not include the `badges` branch: the pipeline writes to it.
+3. **Settings > Actions > General**
+   - Workflow permissions: read repository contents. The jobs that need more ask for it.
+   - Require approval for workflows from outside collaborators.

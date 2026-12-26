@@ -6,6 +6,9 @@ on:
     tags: [ 'v*' ]
   pull_request:
     branches: [ main, develop ]
+  # Finds new vulnerabilities in code and images that have not changed
+  schedule:
+    - cron: '0 4 * * 1'
   workflow_dispatch:
     inputs:
       run_static_analysis:
@@ -29,6 +32,14 @@ on:
         default: 'false'
         type: boolean
 
+permissions:
+  contents: read
+
+# A new push replaces the running checks of the same pull request. Other runs always finish.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 env:
   REGISTRY: ghcr.io
   IMAGE_NAME: ${{ github.repository }}
@@ -39,9 +50,10 @@ jobs:
   test:
     name: Test & Code Coverage
     runs-on: ubuntu-latest
-    env:
-      HAS_CODECOV: ${{ secrets.CODECOV_TOKEN != '' }}
-    
+    timeout-minutes: 20
+    outputs:
+      coverage: ${{ steps.coverage.outputs.coverage }}
+
     services:
       redis:
         image: redis:8-alpine
@@ -52,17 +64,20 @@ jobs:
           --health-retries 5
         ports:
           - 6379:6379
-    
+
     steps:
     - name: Checkout code
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      
+      with:
+        persist-credentials: false
+        fetch-depth: 2 # The merge commit of a pull request and what it is merged into
+
     - name: Set up JDK ${{ env.JAVA_VERSION }}
       uses: actions/setup-java@03ad4de0992f5dab5e18fcb136590ce7c4a0ac95 # v5.6.0
       with:
         java-version: ${{ env.JAVA_VERSION }}
         distribution: ${{ env.JAVA_DISTRIBUTION }}
-        
+
     - name: Cache Maven dependencies
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
@@ -70,50 +85,23 @@ jobs:
         key: ${{ runner.os }}-m2-${{ hashFiles('**/pom.xml') }}
         restore-keys: ${{ runner.os }}-m2
 
-    - name: Set up Node.js
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-      with:
-        node-version: '24'
-        cache: npm
-        cache-dependency-path: examples/web-dashboard/package-lock.json
-        
+    # Also fails below the coverage limits in pom.xml
     - name: Run tests with coverage
-      run: ./mvnw clean verify
+      run: ./mvnw -B -ntp clean verify
 
-    - name: Install dashboard dependencies
-      working-directory: examples/web-dashboard
-      run: npm ci --ignore-scripts
+    - name: Summarize tests
+      if: always()
+      run: python3 scripts/ci/report.py tests "Backend tests" target/surefire-reports
 
-    - name: Audit dashboard dependencies
-      working-directory: examples/web-dashboard
-      run: npm audit --audit-level=low
+    - name: Summarize coverage
+      id: coverage
+      if: always() && hashFiles('target/site/jacoco/jacoco.csv') != ''
+      run: python3 scripts/ci/report.py jacoco target/site/jacoco/jacoco.csv
 
-    - name: Type-check dashboard
-      working-directory: examples/web-dashboard
-      run: npx tsc -p tsconfig.app.json --noEmit
+    - name: Require tests for new lines
+      if: github.event_name == 'pull_request'
+      run: python3 scripts/ci/report.py new-lines HEAD^1 target/site/jacoco/jacoco.xml
 
-    - name: Lint dashboard
-      working-directory: examples/web-dashboard
-      run: npm run lint
-
-    - name: Build dashboard
-      working-directory: examples/web-dashboard
-      run: npm run build
-      
-    - name: Generate coverage report
-      run: ./mvnw jacoco:report
-      
-    - name: Check coverage threshold
-      run: ./mvnw jacoco:check
-
-    - name: Upload coverage results to Codecov
-      if: env.HAS_CODECOV == 'true'
-      uses: codecov/codecov-action@fb8b3582c8e4def4969c97caa2f19720cb33a72f # v7.0.0
-      with:
-        files: ./target/site/jacoco/jacoco.xml
-        fail_ci_if_error: true
-        token: ${{ secrets.CODECOV_TOKEN }}
-        
     - name: Archive test results
       uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
       if: always()
@@ -121,72 +109,25 @@ jobs:
         name: test-results
         path: |
           target/surefire-reports/
-          target/failsafe-reports/
           target/site/jacoco/
+        retention-days: 14
 
-  static-analysis:
-    name: Static Analysis
+  dashboard:
+    name: Dashboard
     runs-on: ubuntu-latest
-    needs: test
-    if: github.event_name != 'workflow_dispatch' || inputs.run_static_analysis
-    
+    timeout-minutes: 15
+    outputs:
+      coverage: ${{ steps.coverage.outputs.coverage }}
+    defaults:
+      run:
+        working-directory: examples/web-dashboard
+
     steps:
     - name: Checkout code
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
-        fetch-depth: 0
-        
-    - name: Set up JDK ${{ env.JAVA_VERSION }}
-      uses: actions/setup-java@03ad4de0992f5dab5e18fcb136590ce7c4a0ac95 # v5.6.0
-      with:
-        java-version: ${{ env.JAVA_VERSION }}
-        distribution: ${{ env.JAVA_DISTRIBUTION }}
-        
-    - name: Cache Maven dependencies
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      with:
-        path: ~/.m2
-        key: ${{ runner.os }}-m2-${{ hashFiles('**/pom.xml') }}
-        restore-keys: ${{ runner.os }}-m2
-        
-    - name: Run SpotBugs analysis
-      run: ./mvnw clean compile spotbugs:check
-      
-    - name: Run PMD analysis
-      run: ./mvnw pmd:check
-      
-    - name: Run Checkstyle
-      run: ./mvnw checkstyle:check
-      continue-on-error: true
-      
-    - name: Upload SpotBugs results
-      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-      if: always()
-      with:
-        name: spotbugs-results
-        path: target/spotbugsXml.xml
-
-  security-scan:
-    name: Dependency Security Scanning
-    runs-on: ubuntu-latest
-    env:
-      HAS_SNYK: ${{ secrets.SNYK_TOKEN != '' }}
-    needs: test
-    if: >-
-      github.event_name == 'push' ||
-      (github.event_name == 'pull_request' &&
-      github.event.pull_request.head.repo.full_name == github.repository) ||
-      (github.event_name == 'workflow_dispatch' && inputs.run_security_scan)
-    
-    steps:
-    - name: Checkout code
-      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      
-    - name: Set up JDK ${{ env.JAVA_VERSION }}
-      uses: actions/setup-java@03ad4de0992f5dab5e18fcb136590ce7c4a0ac95 # v5.6.0
-      with:
-        java-version: ${{ env.JAVA_VERSION }}
-        distribution: ${{ env.JAVA_DISTRIBUTION }}
+        persist-credentials: false
+        fetch-depth: 2 # The merge commit of a pull request and what it is merged into
 
     - name: Set up Node.js
       uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
@@ -194,100 +135,184 @@ jobs:
         node-version: '24'
         cache: npm
         cache-dependency-path: examples/web-dashboard/package-lock.json
-        
+
+    - name: Install dependencies
+      run: npm ci --ignore-scripts
+
+    - name: Audit dependencies
+      run: npm audit --audit-level=low
+
+    - name: Check types
+      run: npm run typecheck
+
+    - name: Lint
+      run: npm run lint
+
+    # Also fails below the coverage limits in vite.config.ts
+    - name: Run tests with coverage
+      run: npm run test:coverage -- --reporter=default --reporter=junit --outputFile.junit=coverage/junit.xml
+
+    - name: Summarize tests
+      if: always() && hashFiles('examples/web-dashboard/coverage/junit.xml') != ''
+      run: python3 ../../scripts/ci/report.py tests "Dashboard tests" coverage/junit.xml
+
+    - name: Summarize coverage
+      id: coverage
+      if: always() && hashFiles('examples/web-dashboard/coverage/coverage-summary.json') != ''
+      run: python3 ../../scripts/ci/report.py vitest coverage/coverage-summary.json
+
+    - name: Require tests for new lines
+      if: github.event_name == 'pull_request'
+      run: python3 ../../scripts/ci/report.py new-lines HEAD^1 coverage/lcov.info
+
+    - name: Build
+      run: npm run build
+
+    - name: Archive coverage
+      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      if: always()
+      with:
+        name: dashboard-coverage
+        path: examples/web-dashboard/coverage/
+        if-no-files-found: ignore
+        retention-days: 14
+
+  static-analysis:
+    name: Static Analysis
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: test
+    if: github.event_name != 'workflow_dispatch' || inputs.run_static_analysis
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+
+    - name: Set up JDK ${{ env.JAVA_VERSION }}
+      uses: actions/setup-java@03ad4de0992f5dab5e18fcb136590ce7c4a0ac95 # v5.6.0
+      with:
+        java-version: ${{ env.JAVA_VERSION }}
+        distribution: ${{ env.JAVA_DISTRIBUTION }}
+
     - name: Cache Maven dependencies
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.m2
         key: ${{ runner.os }}-m2-${{ hashFiles('**/pom.xml') }}
         restore-keys: ${{ runner.os }}-m2
-        
-    # Snyk needs an account. Without its token Trivy guards the same dependencies.
-    - name: Scan dependencies with Trivy
-      if: env.HAS_SNYK != 'true'
+
+    - name: Run SpotBugs
+      run: ./mvnw -B -ntp clean compile spotbugs:check
+
+    - name: Run PMD
+      run: ./mvnw -B -ntp pmd:check
+
+    # shortcut: only reports, because the code has never followed this style. Use checkstyle:check once it does.
+    - name: Run Checkstyle
+      run: ./mvnw -B -ntp -q checkstyle:checkstyle
+
+    - name: Test the report script
+      run: python3 -m unittest discover -s scripts/ci
+
+    - name: Summarize findings
+      if: always()
+      run: python3 scripts/ci/report.py static target
+
+    - name: Upload static analysis reports
+      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      if: always()
+      with:
+        name: static-analysis
+        path: |
+          target/site/spotbugs.html
+          target/spotbugsXml.xml
+          target/pmd.xml
+          target/checkstyle-result.xml
+        if-no-files-found: warn
+        retention-days: 14
+
+  security-scan:
+    name: Dependency Security Scanning
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: test
+    if: github.event_name != 'workflow_dispatch' || inputs.run_security_scan
+    env:
+      TRIVY_IGNOREFILE: .trivyignore.yaml
+      TRIVY_SHOW_SUPPRESSED: 'true'
+    permissions:
+      contents: read
+      security-events: write
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+
+    - name: Set up JDK ${{ env.JAVA_VERSION }}
+      uses: actions/setup-java@03ad4de0992f5dab5e18fcb136590ce7c4a0ac95 # v5.6.0
+      with:
+        java-version: ${{ env.JAVA_VERSION }}
+        distribution: ${{ env.JAVA_DISTRIBUTION }}
+
+    - name: Cache Maven dependencies
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.m2
+        key: ${{ runner.os }}-m2-${{ hashFiles('**/pom.xml') }}
+        restore-keys: ${{ runner.os }}-m2
+
+    # Trivy reads the versions from ~/.m2. Without them Maven Central blocks it for too many requests.
+    - name: Resolve Maven dependencies
+      run: ./mvnw -B -ntp -q dependency:resolve
+
+    - name: Make a folder for the reports
+      run: mkdir reports
+
+    - name: Scan dependencies, Dockerfile and Kubernetes files
       uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
       with:
         scan-type: fs
         scan-ref: .
-        scanners: vuln
-        severity: 'UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL'
-        ignore-unfixed: true
-        exit-code: '1'
+        scanners: vuln,misconfig
+        format: json
+        output: reports/repository.json
 
-    - name: Install Snyk CLI
-      if: env.HAS_SNYK == 'true'
-      run: npm install --global snyk@1.1306.1
+    - name: Convert the report
+      run: |
+        trivy convert --format sarif --output reports/repository.sarif reports/repository.json
+        trivy convert --format table --output reports/repository.txt reports/repository.json
 
-    - name: Prepare security reports
-      run: mkdir -p target/security-reports
+    # Pull requests from forks and Dependabot may not write to the repository. The next step still checks them.
+    - name: Show findings in the Security tab
+      uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+      if: "!github.event.pull_request.head.repo.fork && github.actor != 'dependabot[bot]'"
+      with:
+        sarif_file: reports/repository.sarif
+        category: trivy-repository
 
-    - name: Scan Maven dependencies with Snyk
-      id: snyk-maven
-      if: env.HAS_SNYK == 'true'
-      continue-on-error: true
-      env:
-        SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
-      run: >-
-        snyk test
-        --file=pom.xml
-        --package-manager=maven
-        --severity-threshold=low
-        --json-file-output=target/security-reports/snyk-maven.json
-        --sarif-file-output=target/security-reports/snyk-maven.sarif
+    - name: Fail on findings that can be fixed
+      run: python3 scripts/ci/report.py trivy "Dependencies and settings" reports/repository.json
 
-    - name: Install dashboard dependencies
-      working-directory: examples/web-dashboard
-      run: npm ci --ignore-scripts
-
-    - name: Scan dashboard dependencies with Snyk
-      id: snyk-dashboard
-      if: env.HAS_SNYK == 'true'
-      continue-on-error: true
-      working-directory: examples/web-dashboard
-      env:
-        SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
-      run: >-
-        snyk test
-        --file=package.json
-        --package-manager=npm
-        --severity-threshold=low
-        --json-file-output=../../target/security-reports/snyk-dashboard.json
-        --sarif-file-output=../../target/security-reports/snyk-dashboard.sarif
-      
-    - name: Run OWASP dependency vulnerability scan
-      if: github.event_name == 'workflow_dispatch' && inputs.run_security_scan
-      env:
-        NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
-      run: ./mvnw org.owasp:dependency-check-maven:check
-      
-    - name: Upload security scan results
+    - name: Upload security reports
       uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
       if: always()
       with:
-        name: security-scan-results
-        path: |
-          target/security-reports/
-          target/dependency-check-report.html
-        if-no-files-found: warn
-
-    - name: Enforce Snyk security gate
-      if: always() && env.HAS_SNYK == 'true'
-      run: |
-        if [[ "${{ steps.snyk-maven.outcome }}" != "success" ]]; then
-          echo "::error::Snyk found Maven vulnerabilities, or the Maven scan failed"
-          exit 1
-        fi
-        if [[ "${{ steps.snyk-dashboard.outcome }}" != "success" ]]; then
-          echo "::error::Snyk found dashboard vulnerabilities, or the npm scan failed"
-          exit 1
-        fi
+        name: security-repository
+        path: reports/
+        if-no-files-found: ignore
+        retention-days: 14
 
   load-test:
     name: Load Testing
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     needs: test
-    if: github.event_name != 'workflow_dispatch' || inputs.run_load_test
-    
+    if: github.event_name != 'schedule' && (github.event_name != 'workflow_dispatch' || inputs.run_load_test)
+
     services:
       redis:
         image: redis:8-alpine
@@ -298,24 +323,24 @@ jobs:
           --health-retries 5
         ports:
           - 6379:6379
-    
+
     steps:
     - name: Checkout code
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      
+
     - name: Set up JDK ${{ env.JAVA_VERSION }}
       uses: actions/setup-java@03ad4de0992f5dab5e18fcb136590ce7c4a0ac95 # v5.6.0
       with:
         java-version: ${{ env.JAVA_VERSION }}
         distribution: ${{ env.JAVA_DISTRIBUTION }}
-        
+
     - name: Cache Maven dependencies
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.m2
         key: ${{ runner.os }}-m2-${{ hashFiles('**/pom.xml') }}
         restore-keys: ${{ runner.os }}-m2
-        
+
     - name: Start application for load testing
       run: |
         ./mvnw clean package -DskipTests
@@ -325,7 +350,7 @@ jobs:
       env:
         API_KEYS: api-key-1
         ADMIN_PASSWORD: load-test-only
-        
+
     - name: Wait for application readiness
       run: |
         timeout 60 bash -c 'until curl -f http://localhost:8080/actuator/health; do sleep 2; done'
@@ -334,7 +359,7 @@ jobs:
           -d '{"username":"admin","password":"load-test-only"}' | jq -er .token)
         echo "::add-mask::$token"
         echo "LOAD_TEST_ADMIN_TOKEN=$token" >> "$GITHUB_ENV"
-        
+
     - name: Run basic load test
       run: |
         set -o pipefail
@@ -342,12 +367,12 @@ jobs:
           -Dload.test.duration=30 -Dload.test.maxUsers=25 \
           -Dload.test.responseTime.threshold=1000 -Dload.test.successRate.threshold=90.0 \
           | tee basic-load-test.log
-        
+
     - name: Run stress test
       run: |
         ./mvnw gatling:test -Dgatling.simulationClass=io.sentinelflow.loadtest.StressTest \
           -Dstress.test.duration=60 -Dstress.test.maxUsers=50
-        
+
     - name: Store performance baseline
       run: |
         # Gatling's summary: "> mean response time (ms) |  total |  OK |  KO"
@@ -370,14 +395,14 @@ jobs:
           -H "Authorization: Bearer $LOAD_TEST_ADMIN_TOKEN" \
           -H "Content-Type: application/json" \
           -d @baseline.json
-        
+
     - name: Stop application
       run: |
         if [ -f app.pid ]; then
-          kill $(cat app.pid) || true
+          kill "$(cat app.pid)" || true
           rm app.pid
         fi
-        
+
     - name: Upload load test results
       uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
       if: always()
@@ -386,43 +411,115 @@ jobs:
         path: |
           target/gatling/
           target/performance-baselines.json
-          
+        retention-days: 14
+
     - name: Upload Gatling reports
       uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
       if: always()
       with:
         name: gatling-reports
         path: target/gatling/*/
+        retention-days: 14
 
   build-and-push:
     name: Docker Image
     runs-on: ubuntu-latest
-    needs: [test]
+    timeout-minutes: 30
+    needs: test
     if: github.event_name != 'workflow_dispatch' || inputs.build_and_push
     env:
-      # Every other run only builds and scans the image
-      PUBLISH: ${{ github.event_name == 'workflow_dispatch' || github.ref_type == 'tag' }}
-    
+      TRIVY_IGNOREFILE: .trivyignore.yaml
+      TRIVY_SHOW_SUPPRESSED: 'true'
     permissions:
       contents: read
-      packages: write
       security-events: write
-      
+
     steps:
     - name: Checkout code
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      
+      with:
+        persist-credentials: false
+
     - name: Set up Docker Buildx
       uses: docker/setup-buildx-action@bb05f3f5519dd87d3ba754cc423b652a5edd6d2c # v4.2.0
-      
+
+    # shortcut: only the amd64 image is scanned, the arm64 one has the same JAR and Alpine packages.
+    - name: Build image for the scan
+      uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a # v7.3.0
+      with:
+        context: .
+        load: true
+        tags: sentinelflow:scan
+        # The weekly run fetches the latest Alpine fixes instead of the cached ones
+        no-cache: ${{ github.event_name == 'schedule' }}
+        cache-from: type=gha
+        cache-to: type=gha,mode=max
+
+    - name: Make a folder for the reports
+      run: mkdir reports
+
+    - name: Scan image
+      uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+      with:
+        image-ref: sentinelflow:scan
+        scanners: vuln
+        format: json
+        output: reports/image.json
+
+    - name: Convert the report
+      run: |
+        trivy convert --format sarif --output reports/image.sarif reports/image.json
+        trivy convert --format table --output reports/image.txt reports/image.json
+
+    # Pull requests from forks and Dependabot may not write to the repository. The next step still checks them.
+    - name: Show findings in the Security tab
+      uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+      if: "!github.event.pull_request.head.repo.fork && github.actor != 'dependabot[bot]'"
+      with:
+        sarif_file: reports/image.sarif
+        category: trivy-image
+
+    - name: Fail on findings that can be fixed
+      run: python3 scripts/ci/report.py trivy "Docker image" reports/image.json
+
+    - name: Upload security reports
+      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      if: always()
+      with:
+        name: security-image
+        path: reports/
+        if-no-files-found: ignore
+        retention-days: 14
+
+  publish:
+    name: Publish Docker Image
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    needs: [test, dashboard, static-analysis, security-scan, build-and-push]
+    # Only for version tags and on request, and only when no check failed. Checks left out of a manual run do not count.
+    if: >-
+      !failure() && !cancelled() && needs.build-and-push.result == 'success' &&
+      ((github.event_name == 'push' && github.ref_type == 'tag') || inputs.build_and_push)
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+
+    - name: Set up Docker Buildx
+      uses: docker/setup-buildx-action@bb05f3f5519dd87d3ba754cc423b652a5edd6d2c # v4.2.0
+
     - name: Log in to Container Registry
-      if: env.PUBLISH == 'true'
       uses: docker/login-action@abd2ef45e78c5afb21d64d4ca52ee8550d9572c7 # v4.5.1
       with:
         registry: ${{ env.REGISTRY }}
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
-        
+
     - name: Extract metadata
       id: meta
       uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
@@ -435,40 +532,8 @@ jobs:
           type=raw,value=latest,enable={{is_default_branch}}
           type=semver,pattern={{version}}
           type=semver,pattern={{major}}.{{minor}}
-          
-    # Nothing is published before the scan has passed.
-    # shortcut: only the amd64 image is scanned, the arm64 one has the same JAR and Alpine packages.
-    - name: Build image for the scan
-      uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a # v7.3.0
-      with:
-        context: .
-        load: true
-        tags: sentinelflow:scan
-        cache-from: type=gha
-        cache-to: type=gha,mode=max
-
-    - name: Run Trivy vulnerability scanner
-      uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-      with:
-        image-ref: sentinelflow:scan
-        format: 'sarif'
-        output: 'trivy-results.sarif'
-        scanners: 'vuln'
-        severity: 'UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL'
-        ignore-unfixed: true
-        exit-code: '1'
-
-    - name: Upload Trivy scan results
-      uses: github/codeql-action/upload-sarif@e4fba868fa4b1b91e1fdab776edc8cfbe6e9fb81 # v4
-      # Pull requests from forks and Dependabot may not write to the repository
-      if: >-
-        always() && hashFiles('trivy-results.sarif') != '' &&
-        !github.event.pull_request.head.repo.fork && github.actor != 'dependabot[bot]'
-      with:
-        sarif_file: 'trivy-results.sarif'
 
     - name: Build and push Docker image
-      if: env.PUBLISH == 'true'
       uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a # v7.3.0
       with:
         context: .
@@ -482,14 +547,66 @@ jobs:
   quality-gate:
     name: Quality Gate
     runs-on: ubuntu-latest
-    needs: [test, static-analysis, security-scan, load-test, build-and-push]
+    timeout-minutes: 5
+    needs: [test, dashboard, static-analysis, security-scan, load-test, build-and-push, publish]
     if: always()
-    
+
     steps:
     - name: Check quality gate status
       env:
         RESULTS: ${{ toJSON(needs) }}
       run: |
-        # A skipped job was not asked for in a manual run, or needs a job that failed
-        jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$RESULTS"
+        {
+          echo "### Quality gate"
+          echo
+          echo "| Job | Result |"
+          echo "| --- | --- |"
+          jq -r 'to_entries[] | "| \(.key) | \(.value.result) |"' <<< "$RESULTS"
+          echo
+          echo "Reports are under [Artifacts]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID#artifacts)."
+        } | tee -a "$GITHUB_STEP_SUMMARY"
+        # A skipped job was not asked for in this kind of run, or needs a job that failed
         jq -e 'all(.[]; .result == "success" or .result == "skipped")' <<< "$RESULTS" > /dev/null
+
+  # Keeps the numbers behind the README badges on a branch of their own. That branch starts no workflow.
+  badges:
+    name: Coverage Badges
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: [test, dashboard]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
+    concurrency:
+      group: badges
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+    - name: Update the badges branch
+      env:
+        BACKEND: ${{ needs.test.outputs.coverage }}
+        DASHBOARD: ${{ needs.dashboard.outputs.coverage }}
+      run: |
+        badge() {
+          jq -n --arg label "$1" --arg coverage "$2" \
+            '{schemaVersion: 1, $label, message: $coverage,
+              color: (if ($coverage | rtrimstr("%") | tonumber) >= 80 then "brightgreen" else "yellow" end)}'
+        }
+        if git fetch --depth 1 origin badges; then
+          git worktree add -B badges ../badges FETCH_HEAD
+        else
+          git worktree add --orphan -b badges ../badges
+        fi
+        badge "backend coverage" "$BACKEND" > ../badges/backend-coverage.json
+        badge "dashboard coverage" "$DASHBOARD" > ../badges/dashboard-coverage.json
+        cd ../badges
+        git add .
+        if git diff --cached --quiet; then
+          echo "Coverage has not changed"
+          exit
+        fi
+        git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+          commit -m "Coverage of ${GITHUB_SHA::7}"
+        git push origin badges

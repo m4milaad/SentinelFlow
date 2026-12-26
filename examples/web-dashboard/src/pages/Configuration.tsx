@@ -49,7 +49,7 @@ const Configuration = () => {
   }, []);
 
   useEffect(() => {
-    load();
+    void load();
   }, [load]);
 
   /** Runs a change, then shows what the server has now, also after a partly failed change. */

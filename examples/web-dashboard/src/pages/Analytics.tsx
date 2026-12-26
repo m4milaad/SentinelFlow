@@ -38,9 +38,9 @@ interface CustomPeriod {
   to: string;
 }
 
-const PeriodForm = ({ initial, onShow }: { initial: CustomPeriod; onShow: (period: CustomPeriod) => void }) => {
-  const [{ from, to }, setPeriod] = useState(initial);
+const PeriodForm = ({ initial, onShow }: { initial: CustomPeriod | null; onShow: (period: CustomPeriod) => void }) => {
   const [now] = useState(Date.now);
+  const [{ from, to }, setPeriod] = useState(initial ?? { from: toInput(now - 3 * DAY), to: toInput(now) });
   const wrongOrder = from >= to;
   return (
     <form
@@ -229,7 +229,7 @@ const Analytics = () => {
         if (current) setProblem(error instanceof Error ? error.message : "The server did not answer");
       }
     };
-    load();
+    void load();
     const interval = setInterval(load, 30_000);
     return () => {
       current = false;
@@ -263,10 +263,7 @@ const Analytics = () => {
       />
 
       {range === "custom" && (
-        <PeriodForm
-          initial={custom ?? { from: toInput(Date.now() - 3 * DAY), to: toInput(Date.now()) }}
-          onShow={setCustom}
-        />
+        <PeriodForm initial={custom} onShow={setCustom} />
       )}
       {problem && (
         <p role="alert" className="rounded-2xl border border-caution/40 px-5 py-3.5 text-sm">

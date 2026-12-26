@@ -49,7 +49,7 @@ export const ApiKeyTable = () => {
   }, []);
 
   useEffect(() => {
-    load();
+    void load();
     const interval = setInterval(load, 10_000);
     return () => clearInterval(interval);
   }, [load]);
@@ -72,7 +72,7 @@ export const ApiKeyTable = () => {
   const regenerate = async (key: ApiKey) => {
     try {
       setCreated(await rateLimiterApi.regenerateApiKey(key.id));
-      load();
+      void load();
     } catch (error) {
       console.error("Failed to regenerate the API key:", error);
       toast.error(`${key.name} was not regenerated`, { description: error instanceof Error ? error.message : undefined });
@@ -253,7 +253,7 @@ export const ApiKeyTable = () => {
           onCreated={(key) => {
             setCreating(false);
             setCreated(key);
-            load();
+            void load();
           }}
         />
       )}

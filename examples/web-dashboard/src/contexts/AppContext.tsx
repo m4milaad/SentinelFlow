@@ -40,7 +40,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const savedPrefs = localStorage.getItem('appPreferences');
     if (savedPrefs) {
       try {
-        setUserPreferences(JSON.parse(savedPrefs));
+        setUserPreferences(JSON.parse(savedPrefs) as AppState['userPreferences']);
       } catch (e) {
         console.error('Failed to load preferences:', e);
       }
@@ -80,7 +80,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     };
 
     // Initial fetch
-    fetchMetrics();
+    void fetchMetrics();
 
     // Poll every 5 seconds
     const intervalId = setInterval(fetchMetrics, 5000);

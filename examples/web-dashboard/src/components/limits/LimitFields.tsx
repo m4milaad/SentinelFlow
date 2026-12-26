@@ -40,7 +40,7 @@ export const NumberField = ({ name, label, hint }: NumberFieldProps) => {
               type="number"
               min={1}
               {...field}
-              value={Number.isNaN(field.value) ? "" : field.value}
+              value={Number.isNaN(field.value) ? "" : (field.value as number)}
               onChange={(e) => field.onChange(e.target.valueAsNumber)}
             />
           </FormControl>
@@ -65,7 +65,7 @@ export const LimitFields = () => {
         render={({ field }) => (
           <FormItem>
             <FormLabel>Algorithm</FormLabel>
-            <Select onValueChange={field.onChange} value={field.value}>
+            <Select onValueChange={field.onChange} value={field.value as string}>
               <FormControl>
                 <SelectTrigger>
                   <SelectValue placeholder="Choose an algorithm" />

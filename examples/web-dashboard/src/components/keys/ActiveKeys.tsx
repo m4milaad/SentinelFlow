@@ -35,7 +35,7 @@ export const ActiveKeys = () => {
   }, []);
 
   useEffect(() => {
-    load();
+    void load();
     const interval = setInterval(load, 10_000);
     return () => clearInterval(interval);
   }, [load]);
@@ -44,7 +44,7 @@ export const ActiveKeys = () => {
     try {
       await rateLimiterApi.updateKeyConfig(key, limit);
       toast.success(`Limit for ${key} saved`);
-      load();
+      void load();
       return true;
     } catch (error) {
       console.error("Failed to save the limit:", error);

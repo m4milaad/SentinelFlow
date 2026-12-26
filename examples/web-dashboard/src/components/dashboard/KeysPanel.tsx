@@ -51,7 +51,7 @@ export const KeysPanel = ({ keys, recent }: KeysPanelProps) => {
   useEffect(() => {
     // Returns an empty list when the server does not answer
     const load = async () => setAdaptive(await rateLimiterApi.getAdaptiveStatusForAllKeys());
-    load();
+    void load();
     const interval = setInterval(load, 30_000);
     return () => clearInterval(interval);
   }, []);

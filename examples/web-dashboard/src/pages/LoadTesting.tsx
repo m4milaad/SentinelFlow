@@ -51,7 +51,7 @@ const LoadTesting = () => {
       .getLoadTest()
       .then((state) => state && setTest(state))
       .catch((error) => console.error("Failed to load the test:", error));
-    loadResults();
+    void loadResults();
   }, [loadResults]);
 
   useEffect(() => {
@@ -64,7 +64,7 @@ const LoadTesting = () => {
         if (state.status !== "RUNNING") {
           setStopping(false);
           toast.success(state.status === "STOPPED" ? "Load test stopped" : "Load test finished");
-          loadResults();
+          void loadResults();
         }
       } catch (error) {
         console.error("Failed to read the running test:", error);

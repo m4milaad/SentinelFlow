@@ -29,7 +29,7 @@ const Dashboard = () => {
         console.error("Failed to load active keys:", error);
       }
     };
-    loadKeys();
+    void loadKeys();
     const interval = setInterval(loadKeys, 10_000);
     return () => clearInterval(interval);
   }, []);

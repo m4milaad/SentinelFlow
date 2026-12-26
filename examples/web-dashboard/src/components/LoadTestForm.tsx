@@ -41,7 +41,7 @@ export const LoadTestForm = ({ running, onStart }: { running: boolean; onStart: 
   }, []);
 
   useEffect(() => {
-    loadSetups();
+    void loadSetups();
   }, [loadSetups]);
 
   /** The settings as sent, or null after telling what is wrong. */
@@ -61,7 +61,7 @@ export const LoadTestForm = ({ running, onStart }: { running: boolean; onStart: 
     try {
       await rateLimiterApi.saveLoadTestSetup({ name, settings: valid });
       toast.success(`${name} saved`);
-      loadSetups();
+      void loadSetups();
     } catch (error) {
       console.error("Failed to save the setup:", error);
       toast.error(`${name} was not saved`, { description: message(error) });
@@ -81,7 +81,7 @@ export const LoadTestForm = ({ running, onStart }: { running: boolean; onStart: 
       console.error("Failed to delete the setup:", error);
       toast.error(`${name} was not deleted`, { description: message(error) });
     }
-    loadSetups();
+    void loadSetups();
   };
 
   return (

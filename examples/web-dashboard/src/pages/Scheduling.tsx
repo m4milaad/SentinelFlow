@@ -36,7 +36,7 @@ const Scheduling = () => {
   };
 
   useEffect(() => {
-    loadSchedules();
+    void loadSchedules();
   }, []);
 
   const handleCreateSchedule = () => {
@@ -57,7 +57,7 @@ const Scheduling = () => {
     try {
       await rateLimiterApi.deleteSchedule(name);
       toast.success(`${name} deleted`);
-      loadSchedules();
+      void loadSchedules();
     } catch (error) {
       console.error('Failed to delete schedule:', error);
       toast.error('The schedule was not deleted');
@@ -73,7 +73,7 @@ const Scheduling = () => {
         await rateLimiterApi.activateSchedule(schedule.name);
         toast.success(`${schedule.name} resumed`);
       }
-      loadSchedules();
+      void loadSchedules();
     } catch (error) {
       console.error('Failed to toggle schedule:', error);
       toast.error('The schedule was not changed');
@@ -195,7 +195,7 @@ const Scheduling = () => {
           onSuccess={() => {
             setShowCreateDialog(false);
             setEditingSchedule(null);
-            loadSchedules();
+            void loadSchedules();
           }}
         />
       )}
@@ -205,7 +205,7 @@ const Scheduling = () => {
           onClose={() => setShowEmergencyDialog(false)}
           onSuccess={() => {
             setShowEmergencyDialog(false);
-            loadSchedules();
+            void loadSchedules();
           }}
         />
       )}

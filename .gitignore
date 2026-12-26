@@ -36,6 +36,7 @@ build/
 examples/web-dashboard/node_modules/
 examples/web-dashboard/dist/
 examples/web-dashboard/dist-ssr/
+examples/web-dashboard/coverage/
 examples/web-dashboard/.DS_Store
 examples/web-dashboard/*.local
 

@@ -93,8 +93,8 @@ sentinelflow/
 
 #### Code Quality Tools
 ```bash
-# Run checkstyle
-./mvnw checkstyle:check
+# Run checkstyle (a report, it does not block)
+./mvnw checkstyle:checkstyle
 
 # Run PMD static analysis
 ./mvnw pmd:check
@@ -102,9 +102,14 @@ sentinelflow/
 # Run SpotBugs
 ./mvnw spotbugs:check
 
-# Run all quality checks
-./mvnw verify
+# Run all tests and check the coverage limits
+./mvnw clean verify
+
+# Dashboard, in examples/web-dashboard
+npm run typecheck && npm run lint && npm run test:coverage
 ```
+
+[CI-CD.md](CI-CD.md) has the security scans, the limits, and what to do when a check fails.
 
 #### Best Practices
 - **Single Responsibility**: Each class should have one reason to change
@@ -134,7 +139,7 @@ sentinelflow/
 #### Unit Tests
 - **File Pattern**: `*Test.java`
 - **Location**: `src/test/java/`
-- **Coverage**: Minimum 80% line coverage
+- **Coverage**: Minimum 80% of lines and 70% of branches, and every line you add or change
 - **Frameworks**: JUnit 5, Mockito, AssertJ
 
 ```java
@@ -201,6 +206,11 @@ class RateLimitControllerIntegrationTest {
 # With code coverage
 ./mvnw test jacoco:report
 # View coverage: target/site/jacoco/index.html
+
+# Dashboard tests, in examples/web-dashboard
+npm run test:watch
+npm run test:coverage
+# View coverage: coverage/index.html
 ```
 
 ### Test Data and Mocking

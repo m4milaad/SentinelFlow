@@ -26,6 +26,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Limits can be imported from and exported to CSV, or added from a template.
 - Limits and schedules changed while the server runs are saved in Redis: they survive a restart and reach every instance within 5 seconds. Saved limits win over `application.properties`.
 
+### Pipeline without external accounts
+- Codecov and Snyk are gone, and with them their tokens. JaCoCo, Vitest, CodeQL, Trivy, Gitleaks and Dependabot take over. See [CI-CD.md](CI-CD.md).
+- The dashboard has tests, strict types and type-aware linting. Coverage limits: 80% of lines and 70% of branches in the backend, 89% and 78% in the dashboard.
+- Pull requests from forks are scanned too. The image is published by a job of its own, after all other checks.
+
 ### Fixed in the pipeline
 - Docker images are scanned before they are published. The scan failed before because of capital letters in the image name.
 - The stress test really runs. A fixed setting in `pom.xml` replaced it with the basic load test.

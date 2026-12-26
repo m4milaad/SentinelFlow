@@ -107,12 +107,12 @@ class RateLimiterApiService {
         }
 
         if (response.status === 429) {
-          const error: ErrorResponse = await response.json();
+          const error = (await response.json()) as ErrorResponse;
           throw new Error(error.message || error.error || 'Rate limit exceeded');
         }
         
         if (response.headers.get('content-type')?.includes('application/json')) {
-          const error: ErrorResponse = await response.json();
+          const error = (await response.json()) as ErrorResponse;
           throw new Error(error.message || error.error || `HTTP ${response.status}`);
         }
         
@@ -126,7 +126,7 @@ class RateLimiterApiService {
       const contentType = response.headers.get('content-type') || '';
 
       if (contentType.includes('application/json') || contentType.includes('+json')) {
-        return response.json();
+        return (await response.json()) as T;
       }
 
       const text = await response.text();
