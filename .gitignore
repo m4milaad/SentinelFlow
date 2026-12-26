@@ -42,3 +42,6 @@ examples/web-dashboard/*.local
 ### Secrets ###
 .env
 k8s/environments/*/secrets.env
+
+### Launch videos ###
+/brag-output*/
