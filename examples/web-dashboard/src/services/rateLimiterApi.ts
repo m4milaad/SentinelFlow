@@ -26,18 +26,6 @@ export function onTokenChange(listener: () => void) {
   };
 }
 
-interface RateLimitCheckRequest {
-  key: string;
-  tokens: number;
-  apiKey?: string;
-}
-
-interface RateLimitCheckResponse {
-  key: string;
-  tokensRequested: number;
-  allowed: boolean;
-}
-
 interface RateLimiterConfig {
   capacity: number;
   refillRate: number;
@@ -84,14 +72,6 @@ interface SystemMetrics {
   totalAllowedRequests: number;
   totalDeniedRequests: number;
   redisConnected: boolean;
-}
-
-interface HealthResponse {
-  status: string;
-  components?: {
-    redis?: { status: string };
-    rateLimiter?: { status: string };
-  };
 }
 
 interface ErrorResponse {
@@ -171,15 +151,6 @@ class RateLimiterApiService {
 
   logout(): void {
     setToken(null);
-  }
-
-  // ============ RATE LIMITING ============
-  
-  async checkRateLimit(request: RateLimitCheckRequest): Promise<RateLimitCheckResponse> {
-    return this.request<RateLimitCheckResponse>('/api/ratelimit/check', {
-      method: 'POST',
-      body: JSON.stringify(request),
-    });
   }
 
   // ============ CONFIGURATION ============
@@ -326,20 +297,10 @@ class RateLimiterApiService {
     return this.request<SystemMetrics>('/metrics');
   }
 
-  // ============ HEALTH CHECK ============
-  
-  async healthCheck(): Promise<HealthResponse> {
-    return this.request<HealthResponse>('/actuator/health');
-  }
-
   // ============ SCHEDULING ============
   
   async getSchedules(): Promise<ScheduleResponse[]> {
     return this.request<ScheduleResponse[]>('/api/ratelimit/schedule');
-  }
-
-  async getSchedule(name: string): Promise<ScheduleResponse> {
-    return this.request<ScheduleResponse>(`/api/ratelimit/schedule/${encodeURIComponent(name)}`);
   }
 
   async createSchedule(request: ScheduleRequest): Promise<void> {
@@ -452,8 +413,6 @@ export const rateLimiterApi = new RateLimiterApiService();
 
 // Export types for use in components
 export type {
-  RateLimitCheckRequest,
-  RateLimitCheckResponse,
   RateLimiterConfig,
   KeyConfig,
   PatternConfig,
@@ -461,7 +420,6 @@ export type {
   AdminKeysResponse,
   KeyMetric,
   SystemMetrics,
-  HealthResponse,
   ErrorResponse,
   ScheduleRequest,
   ScheduleResponse,

@@ -38,30 +38,3 @@ export interface AdaptiveOverrideRequest {
   refillRate: number;
   reason: string;
 }
-
-export interface AdaptiveInfo {
-  originalLimits: CurrentLimits;
-  currentLimits: CurrentLimits;
-  adaptationReason: string;
-  adjustmentTimestamp: string;
-  nextEvaluationIn: string;
-}
-
-// Enhanced rate limit response with adaptive info
-export interface EnhancedRateLimitCheckResponse {
-  key: string;
-  tokensRequested: number;
-  allowed: boolean;
-  adaptiveInfo?: AdaptiveInfo;
-}
-
-// Adaptive key summary for dashboard
-export interface AdaptiveKeySummary {
-  key: string;
-  mode: string;
-  confidence: number;
-  currentCapacity: number;
-  originalCapacity: number;
-  adaptationReason: string;
-  lastUpdate: string;
-}
