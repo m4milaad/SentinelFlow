@@ -1,5 +1,6 @@
 package io.sentinelflow.adaptive;
 
+import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 import io.micrometer.core.instrument.distribution.HistogramSnapshot;
@@ -156,7 +157,7 @@ public class SystemMetricsCollector {
         try {
             return (long) meterRegistry.find("http.server.requests").counters()
                 .stream()
-                .mapToDouble(counter -> counter.count())
+                .mapToDouble(Counter::count)
                 .sum();
         } catch (Exception e) {
             return 0;
@@ -171,7 +172,7 @@ public class SystemMetricsCollector {
                     .tag("status", String.valueOf(status))
                     .counters()
                     .stream()
-                    .mapToDouble(counter -> counter.count())
+                    .mapToDouble(Counter::count)
                     .sum();
             }
             return errorRequests;
@@ -185,11 +186,9 @@ public class SystemMetricsCollector {
      */
     private boolean isRedisHealthy() {
         try {
-            Object contributor = healthRegistry.getContributor("redis");
-            if (contributor instanceof HealthIndicator) {
-                HealthIndicator redisHealth = (HealthIndicator) contributor;
-                Health health = redisHealth.health();
-                return health.getStatus().equals(Status.UP);
+            if (healthRegistry.getContributor("redis") instanceof HealthIndicator redis) {
+                Health health = redis.health();
+                return health == null || Status.UP.equals(health.getStatus());
             }
         } catch (Exception e) {
             logger.debug("Could not retrieve Redis health status", e);

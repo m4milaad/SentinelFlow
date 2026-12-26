@@ -5,6 +5,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -20,7 +21,7 @@ public class MitigationPolicy {
 
     public MitigationPolicy(AbuseMitigationProperties properties) {
         for (AbuseMitigationProperties.PolicyDefinition def : properties.getPolicies()) {
-            policyMap.put(def.getSeverity().toUpperCase(), new PolicyEntry(
+            policyMap.put(def.getSeverity().toUpperCase(Locale.ROOT), new PolicyEntry(
                 def.getAction(),
                 def.getBlockDuration()
             ));
@@ -36,7 +37,7 @@ public class MitigationPolicy {
      * @return the resolved policy entry, or LOG_ONLY if no policy matches
      */
     public PolicyEntry resolve(String severity) {
-        PolicyEntry entry = policyMap.get(severity.toUpperCase());
+        PolicyEntry entry = policyMap.get(severity.toUpperCase(Locale.ROOT));
         if (entry == null) {
             logger.debug("No policy for severity '{}', defaulting to LOG_ONLY", severity);
             return new PolicyEntry(MitigationAction.LOG_ONLY, Duration.ZERO);

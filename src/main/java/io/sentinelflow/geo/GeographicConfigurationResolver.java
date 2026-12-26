@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
@@ -28,7 +29,7 @@ public class GeographicConfigurationResolver {
     
     // Cache for resolved configurations
     private static final int MAX_CACHE_SIZE = 10_000;
-    private final ConcurrentHashMap<String, RateLimitConfig> configCache = new ConcurrentHashMap<>();
+    private final ConcurrentMap<String, RateLimitConfig> configCache = new ConcurrentHashMap<>();
 
     /**
      * Resolve the appropriate geographic rate limit configuration.
@@ -166,11 +167,7 @@ public class GeographicConfigurationResolver {
         }
 
         // Check compliance zone match
-        if (rule.getComplianceZone() != null && !rule.getComplianceZone().equals(geoLocation.getComplianceZone())) {
-            return false;
-        }
-
-        return true;
+        return rule.getComplianceZone() == null || rule.getComplianceZone().equals(geoLocation.getComplianceZone());
     }
 
     /**

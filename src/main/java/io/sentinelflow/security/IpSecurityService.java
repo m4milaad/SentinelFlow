@@ -55,13 +55,9 @@ public class IpSecurityService {
             return false;
         }
 
-        // If whitelist is configured and not empty, only allow whitelisted IPs
-        if (!securityConfiguration.getIp().getWhitelist().isEmpty()) {
-            return containsIp(securityConfiguration.getIp().getWhitelist(), ipAddress);
-        }
-
-        // If no whitelist configured, allow all IPs not in blacklist
-        return true;
+        // Without a whitelist every IP that is not in the blacklist is allowed
+        return securityConfiguration.getIp().getWhitelist().isEmpty()
+            || containsIp(securityConfiguration.getIp().getWhitelist(), ipAddress);
     }
 
     /**

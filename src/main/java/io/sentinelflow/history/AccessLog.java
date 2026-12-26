@@ -41,8 +41,8 @@ public class AccessLog {
     }
 
     public void record(Entry entry) {
-        if (maxEntries > 0) {
-            pending.offer(entry);
+        if (maxEntries > 0 && !pending.offer(entry)) {
+            logger.debug("Access log is full, leaving out a check");
         }
     }
 

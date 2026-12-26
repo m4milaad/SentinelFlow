@@ -15,23 +15,28 @@ public class TokenBucket implements RateLimiter {
         this.refillRate = refillRate;
     }
 
+    @Override
     public int getCurrentTokens() {
         refill();
         return (int) currentTokens;
     }
 
+    @Override
     public int getCapacity() {
         return capacity;
     }
 
+    @Override
     public long getLastRefillTime() {
         return lastRefillTime;
     }
 
+    @Override
     public int getRefillRate() {
         return refillRate;
     }
 
+    @Override
     public synchronized boolean tryConsume(int tokens) {
         refill();
         if (tokens <= 0 || tokens > currentTokens) {
@@ -53,7 +58,7 @@ public class TokenBucket implements RateLimiter {
             return;
         }
 
-        double tokensToAdd = (timeSinceLastRefill / 1000.0) * refillRate;
+        double tokensToAdd = timeSinceLastRefill / 1000.0 * refillRate;
         currentTokens = Math.min(capacity, currentTokens + tokensToAdd);
         lastRefillTime = currentTime;
     }

@@ -383,4 +383,17 @@ class GeographicRateLimitServiceTest {
             geographicKey.endsWith(":" + key)
         ), eq(tokens), eq(geographicConfig));
     }
+
+    @Test
+    void usesTheHeadersOfTheClientWhenTheConnectionHasNone() {
+        Map<String, String> sent = Map.of("CF-IPCountry", "DE");
+        RateLimitRequest request = mock(RateLimitRequest.class);
+        RateLimitRequest.ClientInfo client = mock(RateLimitRequest.ClientInfo.class);
+        when(request.getClientInfo()).thenReturn(client);
+        when(client.getHeaders()).thenReturn(sent);
+
+        geographicRateLimitService.hasApplicableRule(request, "203.0.113.1", null);
+
+        verify(geoLocationService).detectLocation("203.0.113.1", sent);
+    }
 }

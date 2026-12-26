@@ -244,8 +244,8 @@ public class TrafficHistory {
         Map<String, KeyTotals> byKey = new HashMap<>();
         all.forEach((field, amount) -> {
             String[] parts = field.split(":", 4); // outcome, k, algorithm, key
-            if (parts.length == 4 && parts[1].equals("k")) {
-                boolean allowed = parts[0].equals("a");
+            if ("k".equals(parts[1])) {
+                boolean allowed = "a".equals(parts[0]);
                 KeyTotals row = new KeyTotals(parts[3].isEmpty() ? null : parts[3], parts[2],
                     allowed ? amount : 0, allowed ? 0 : amount);
                 byKey.merge(parts[3], row, (a, b) -> new KeyTotals(a.key(),

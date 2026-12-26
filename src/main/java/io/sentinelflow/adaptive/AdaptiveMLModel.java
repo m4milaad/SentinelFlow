@@ -31,11 +31,8 @@ public class AdaptiveMLModel {
                                      int currentCapacity,
                                      int currentRefillRate) {
         
-        // Extract features from signals
-        double[] features = extractFeatures(pattern, health, behavior, anomaly);
-        
         // Generate decision using rule-based logic
-        DecisionOutput output = makeRuleBasedDecision(features, health, anomaly, 
+        DecisionOutput output = makeRuleBasedDecision(health, anomaly, 
                                                       currentCapacity, currentRefillRate);
         
         Map<String, String> reasoning = generateReasoning(pattern, health, behavior, anomaly, output);
@@ -50,42 +47,9 @@ public class AdaptiveMLModel {
     }
     
     /**
-     * Extract numerical features from signals
-     */
-    private double[] extractFeatures(TrafficPattern pattern, 
-                                    SystemHealth health,
-                                    UserBehavior behavior, 
-                                    AnomalyScore anomaly) {
-        return new double[] {
-            // System health features
-            health.getCpuUtilization(),
-            health.getMemoryUtilization(),
-            health.getResponseTimeP95() / 1000.0, // Normalize to seconds
-            health.getErrorRate(),
-            health.isRedisHealthy() ? 1.0 : 0.0,
-            
-            // Traffic pattern features
-            pattern.getConfidence(),
-            getTrendScore(pattern.getTrend()),
-            pattern.getVolatility().getCoefficientOfVariation(),
-            
-            // User behavior features
-            behavior.getAverageRequestRate(),
-            behavior.getBurstiness(),
-            behavior.getAnomalyScore(),
-            
-            // Anomaly features
-            anomaly.isAnomaly() ? 1.0 : 0.0,
-            anomaly.getZScore(),
-            anomaly.getConfidence()
-        };
-    }
-    
-    /**
      * Make rule-based decision (Phase 1)
      */
-    private DecisionOutput makeRuleBasedDecision(double[] features, 
-                                                 SystemHealth health, 
+    private DecisionOutput makeRuleBasedDecision(SystemHealth health, 
                                                  AnomalyScore anomaly,
                                                  int currentCapacity,
                                                  int currentRefillRate) {
@@ -203,29 +167,12 @@ public class AdaptiveMLModel {
         
         return reasoning;
     }
-    
-    /**
-     * Convert trend to numerical score
-     */
-    private double getTrendScore(TrafficPattern.TrendInfo trend) {
-        if (trend == null) {
-            return 0.0;
-        }
-        
-        switch (trend.getDirection()) {
-            case "INCREASING":
-                return 1.0;
-            case "DECREASING":
-                return -1.0;
-            default:
-                return 0.0;
-        }
-    }
+
     
     /**
      * Decision output holder
      */
-    private static class DecisionOutput {
+    private static final class DecisionOutput {
         boolean shouldAdapt;
         int capacity;
         int refillRate;

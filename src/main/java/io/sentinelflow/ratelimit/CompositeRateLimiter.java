@@ -13,11 +13,12 @@ import java.util.stream.Collectors;
  * Composite rate limiter that combines multiple rate limiting algorithms
  * with configurable combination logic.
  */
-public class CompositeRateLimiter implements RateLimiter {
+public final class CompositeRateLimiter implements RateLimiter {
     
     private final List<LimitComponent> components;
     private final CombinationLogic combinationLogic;
     private final Map<String, Double> componentWeights;
+    private final Object lock = new Object();
     
     public CompositeRateLimiter(List<LimitComponent> components, CombinationLogic combinationLogic) {
         if (components == null || components.isEmpty()) {
@@ -50,20 +51,15 @@ public class CompositeRateLimiter implements RateLimiter {
     // shortcut: components are checked, then consumed. Two instances sharing Redis can both pass the check, so a
     // refused request may still use tokens of one component. Move to one Lua script if that matters.
     @Override
-    public synchronized boolean tryConsume(int tokens) {
-        switch (combinationLogic) {
-            case ALL_MUST_PASS:
-                return tryConsumeAllMustPass(tokens);
-            case ANY_CAN_PASS:
-                return tryConsumeAnyCanPass(tokens);
-            case WEIGHTED_AVERAGE:
-                return tryConsumeWeightedAverage(tokens);
-            case HIERARCHICAL_AND:
-                return tryConsumeHierarchical(tokens);
-            case PRIORITY_BASED:
-                return tryConsumePriorityBased(tokens);
-            default:
-                throw new IllegalStateException("Unknown combination logic: " + combinationLogic);
+    public boolean tryConsume(int tokens) {
+        synchronized (lock) {
+            return switch (combinationLogic) {
+                case ALL_MUST_PASS -> tryConsumeAllMustPass(tokens);
+                case ANY_CAN_PASS -> tryConsumeAnyCanPass(tokens);
+                case WEIGHTED_AVERAGE -> tryConsumeWeightedAverage(tokens);
+                case HIERARCHICAL_AND -> tryConsumeHierarchical(tokens);
+                case PRIORITY_BASED -> tryConsumePriorityBased(tokens);
+            };
         }
     }
     

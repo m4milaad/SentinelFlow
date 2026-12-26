@@ -150,7 +150,7 @@ public class RedisFixedWindow implements RateLimiter {
     public long getWindowTimeRemaining() {
         try {
             long currentTime = System.currentTimeMillis();
-            long currentWindowStart = (currentTime / windowDurationMs) * windowDurationMs;
+            long currentWindowStart = currentTime / windowDurationMs * windowDurationMs;
             long windowEnd = currentWindowStart + windowDurationMs;
             return Math.max(0, windowEnd - currentTime);
         } catch (Exception e) {

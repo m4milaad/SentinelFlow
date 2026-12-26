@@ -3,7 +3,7 @@ package io.sentinelflow.adaptive;
 /**
  * User behavior analysis for adaptive rate limiting
  */
-public class UserBehavior {
+public final class UserBehavior {
     
     private double averageRequestRate;
     private double burstiness;

@@ -128,7 +128,7 @@ jobs:
     name: Static Analysis
     runs-on: ubuntu-latest
     needs: test
-    if: github.event_name == 'workflow_dispatch' && inputs.run_static_analysis
+    if: github.event_name != 'workflow_dispatch' || inputs.run_static_analysis
     
     steps:
     - name: Checkout code
@@ -286,7 +286,7 @@ jobs:
     name: Load Testing
     runs-on: ubuntu-latest
     needs: test
-    if: github.event_name == 'workflow_dispatch' && inputs.run_load_test
+    if: github.event_name != 'workflow_dispatch' || inputs.run_load_test
     
     services:
       redis:
@@ -337,32 +337,39 @@ jobs:
         
     - name: Run basic load test
       run: |
+        set -o pipefail
         ./mvnw gatling:test -Dgatling.simulationClass=io.sentinelflow.loadtest.BasicLoadTest \
           -Dload.test.duration=30 -Dload.test.maxUsers=25 \
-          -Dload.test.responseTime.threshold=1000 -Dload.test.successRate.threshold=90.0
+          -Dload.test.responseTime.threshold=1000 -Dload.test.successRate.threshold=90.0 \
+          | tee basic-load-test.log
         
-    - name: Run stress test (on main branch only)
-      if: github.ref == 'refs/heads/main'
+    - name: Run stress test
       run: |
         ./mvnw gatling:test -Dgatling.simulationClass=io.sentinelflow.loadtest.StressTest \
           -Dstress.test.duration=60 -Dstress.test.maxUsers=50
         
     - name: Store performance baseline
       run: |
-        curl -f -X POST http://localhost:8080/api/performance/baseline \
+        # Gatling's summary: "> mean response time (ms) |  total |  OK |  KO"
+        result() {
+          awk -F'|' -v name="$1" -v column="$2" 'index($1, "> " name) == 1 { value = $column }
+            END { gsub(/[ ,]/, "", value); print value }' basic-load-test.log
+        }
+        jq -n \
+          --argjson average "$(result 'mean response time' 2)" \
+          --argjson max "$(result 'max response time' 2)" \
+          --argjson throughput "$(result 'mean throughput' 2)" \
+          --argjson total "$(result 'request count' 2)" \
+          --argjson ok "$(result 'request count' 3)" \
+          --arg timestamp "$(date -u +%Y-%m-%dT%H:%M:%S)" \
+          '{testName: "CI-BasicLoadTest", averageResponseTime: $average, maxResponseTime: $max,
+            throughputPerSecond: $throughput, successRate: ($ok / $total * 100), timestamp: $timestamp,
+            commitHash: env.GITHUB_SHA, buildNumber: env.GITHUB_RUN_NUMBER, environment: "CI"}' \
+          | tee baseline.json
+        curl -sS --fail-with-body -X POST http://localhost:8080/api/performance/baseline \
           -H "Authorization: Bearer $LOAD_TEST_ADMIN_TOKEN" \
           -H "Content-Type: application/json" \
-          -d '{
-            "testName": "CI-BasicLoadTest",
-            "averageResponseTime": 100.0,
-            "maxResponseTime": 500.0,
-            "throughputPerSecond": 500.0,
-            "successRate": 95.0,
-            "commitHash": "${{ github.sha }}",
-            "buildNumber": "${{ github.run_number }}",
-            "environment": "CI"
-          }'
-      continue-on-error: true
+          -d @baseline.json
         
     - name: Stop application
       run: |
@@ -388,12 +395,13 @@ jobs:
         path: target/gatling/*/
 
   build-and-push:
-    name: Build & Push Docker Image
+    name: Docker Image
     runs-on: ubuntu-latest
     needs: [test]
-    if: >-
-      (github.event_name == 'workflow_dispatch' && inputs.build_and_push) ||
-      (github.event_name == 'push' && github.ref_type == 'tag')
+    if: github.event_name != 'workflow_dispatch' || inputs.build_and_push
+    env:
+      # Every other run only builds and scans the image
+      PUBLISH: ${{ github.event_name == 'workflow_dispatch' || github.ref_type == 'tag' }}
     
     permissions:
       contents: read
@@ -408,6 +416,7 @@ jobs:
       uses: docker/setup-buildx-action@bb05f3f5519dd87d3ba754cc423b652a5edd6d2c # v4.2.0
       
     - name: Log in to Container Registry
+      if: env.PUBLISH == 'true'
       uses: docker/login-action@abd2ef45e78c5afb21d64d4ca52ee8550d9572c7 # v4.5.1
       with:
         registry: ${{ env.REGISTRY }}
@@ -427,8 +436,39 @@ jobs:
           type=semver,pattern={{version}}
           type=semver,pattern={{major}}.{{minor}}
           
+    # Nothing is published before the scan has passed.
+    # shortcut: only the amd64 image is scanned, the arm64 one has the same JAR and Alpine packages.
+    - name: Build image for the scan
+      uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a # v7.3.0
+      with:
+        context: .
+        load: true
+        tags: sentinelflow:scan
+        cache-from: type=gha
+        cache-to: type=gha,mode=max
+
+    - name: Run Trivy vulnerability scanner
+      uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+      with:
+        image-ref: sentinelflow:scan
+        format: 'sarif'
+        output: 'trivy-results.sarif'
+        scanners: 'vuln'
+        severity: 'UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL'
+        ignore-unfixed: true
+        exit-code: '1'
+
+    - name: Upload Trivy scan results
+      uses: github/codeql-action/upload-sarif@e4fba868fa4b1b91e1fdab776edc8cfbe6e9fb81 # v4
+      # Pull requests from forks and Dependabot may not write to the repository
+      if: >-
+        always() && hashFiles('trivy-results.sarif') != '' &&
+        !github.event.pull_request.head.repo.fork && github.actor != 'dependabot[bot]'
+      with:
+        sarif_file: 'trivy-results.sarif'
+
     - name: Build and push Docker image
-      id: build
+      if: env.PUBLISH == 'true'
       uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a # v7.3.0
       with:
         context: .
@@ -438,47 +478,18 @@ jobs:
         labels: ${{ steps.meta.outputs.labels }}
         cache-from: type=gha
         cache-to: type=gha,mode=max
-        
-    - name: Run Trivy vulnerability scanner
-      uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-      with:
-        image-ref: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.build.outputs.digest }}
-        format: 'sarif'
-        output: 'trivy-results.sarif'
-        scanners: 'vuln'
-        severity: 'UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL'
-        ignore-unfixed: true
-        exit-code: '1'
-        
-    - name: Upload Trivy scan results
-      uses: github/codeql-action/upload-sarif@e4fba868fa4b1b91e1fdab776edc8cfbe6e9fb81 # v4
-      if: always()
-      with:
-        sarif_file: 'trivy-results.sarif'
 
   quality-gate:
     name: Quality Gate
     runs-on: ubuntu-latest
-    needs: [test, static-analysis, security-scan, load-test]
-    if: always() && github.event_name == 'workflow_dispatch' && (inputs.run_static_analysis || inputs.run_security_scan || inputs.run_load_test)
+    needs: [test, static-analysis, security-scan, load-test, build-and-push]
+    if: always()
     
     steps:
     - name: Check quality gate status
+      env:
+        RESULTS: ${{ toJSON(needs) }}
       run: |
-        if [[ "${{ needs.test.result }}" != "success" ]]; then
-          echo "❌ Tests failed"
-          exit 1
-        fi
-        if [[ "${{ needs.static-analysis.result }}" != "success" && "${{ needs.static-analysis.result }}" != "skipped" ]]; then
-          echo "❌ Static analysis failed"
-          exit 1
-        fi
-        if [[ "${{ needs.security-scan.result }}" != "success" && "${{ needs.security-scan.result }}" != "skipped" ]]; then
-          echo "❌ Security scan failed"
-          exit 1
-        fi
-        if [[ "${{ needs.load-test.result }}" != "success" && "${{ needs.load-test.result }}" != "skipped" ]]; then
-          echo "❌ Load testing failed"
-          exit 1
-        fi
-        echo "✅ All quality gates passed"
+        # A skipped job was not asked for in a manual run, or needs a job that failed
+        jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$RESULTS"
+        jq -e 'all(.[]; .result == "success" or .result == "skipped")' <<< "$RESULTS" > /dev/null

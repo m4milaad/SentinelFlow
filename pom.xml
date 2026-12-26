@@ -16,6 +16,8 @@
 
     <properties>
         <java.version>25</java.version>
+        <!-- A property, because a fixed value in the plugin configuration would win over -D -->
+        <gatling.simulationClass>io.sentinelflow.loadtest.BasicLoadTest</gatling.simulationClass>
         <jacoco.min.instruction.coverage>0.50</jacoco.min.instruction.coverage>
         <jacoco.min.branch.coverage>0.50</jacoco.min.branch.coverage>
         <maven.project.sourceRoots.warningsDisabled>true</maven.project.sourceRoots.warningsDisabled>
@@ -256,7 +258,7 @@
                 <version>3.28.0</version>
                 <configuration>
                     <rulesets>
-                        <ruleset>/rulesets/java/quickstart.xml</ruleset>
+                        <ruleset>${project.basedir}/pmd-ruleset.xml</ruleset>
                     </rulesets>
                     <targetJdk>${java.version}</targetJdk>
                     <includeTests>false</includeTests>
@@ -317,7 +319,7 @@
                 <artifactId>gatling-maven-plugin</artifactId>
                 <version>4.21.11</version>
                 <configuration>
-                    <simulationClass>io.sentinelflow.loadtest.BasicLoadTest</simulationClass>
+                    <simulationClass>${gatling.simulationClass}</simulationClass>
                     <jvmArgs>
                         <jvmArg>-Xmx1G</jvmArg>
                         <jvmArg>-Xms512M</jvmArg>

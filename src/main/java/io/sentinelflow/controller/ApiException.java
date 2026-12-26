@@ -10,7 +10,11 @@ public class ApiException extends RuntimeException {
     private final HttpStatus status;
 
     public ApiException(HttpStatus status, String message) {
-        super(message);
+        this(status, message, null);
+    }
+
+    public ApiException(HttpStatus status, String message, Throwable cause) {
+        super(message, cause);
         this.status = status;
     }
 

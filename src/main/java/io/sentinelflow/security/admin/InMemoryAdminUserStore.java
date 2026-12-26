@@ -7,6 +7,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -29,7 +30,7 @@ public class InMemoryAdminUserStore implements AdminUserStore {
     public InMemoryAdminUserStore(AdminSecurityProperties properties) {
         for (AdminSecurityProperties.UserDefinition userDef : properties.getUsers()) {
             Set<AdminRole> roles = userDef.getRoles().stream()
-                .map(role -> AdminRole.valueOf(role.toUpperCase()))
+                .map(role -> AdminRole.valueOf(role.toUpperCase(Locale.ROOT)))
                 .collect(Collectors.toSet());
 
             AdminPrincipal principal = new AdminPrincipal(

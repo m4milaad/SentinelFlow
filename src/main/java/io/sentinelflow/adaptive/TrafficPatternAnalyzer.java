@@ -213,9 +213,15 @@ public class TrafficPatternAnalyzer {
     private double calculateConfidence(List<TrafficDataPoint> history) {
         // Confidence increases with more data
         int size = history.size();
-        if (size < 10) return 0.3;
-        if (size < 100) return 0.5;
-        if (size < 1000) return 0.7;
+        if (size < 10) {
+            return 0.3;
+        }
+        if (size < 100) {
+            return 0.5;
+        }
+        if (size < 1000) {
+            return 0.7;
+        }
         return 0.85;
     }
     

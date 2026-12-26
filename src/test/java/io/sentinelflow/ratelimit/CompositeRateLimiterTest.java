@@ -162,4 +162,18 @@ class CompositeRateLimiterTest {
         // Should now be limited by user scope
         assertFalse(composite.tryConsume(1));
     }
+
+    @Test
+    @DisplayName("PRIORITY_BASED: Should use every component, and none of them when one refuses")
+    void priorityBased_shouldNotUseTokensWhenRefused() {
+        CompositeRateLimiter composite = new CompositeRateLimiter(
+            Arrays.asList(tokenBucketComponent, slidingWindowComponent), CombinationLogic.PRIORITY_BASED);
+
+        assertTrue(composite.tryConsume(5));
+        assertEquals(0, slidingWindowComponent.getCurrentTokens());
+        int left = tokenBucketComponent.getCurrentTokens();
+
+        assertFalse(composite.tryConsume(1));
+        assertTrue(tokenBucketComponent.getCurrentTokens() >= left);
+    }
 }

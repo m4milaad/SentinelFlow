@@ -44,7 +44,7 @@ public class GeographicRateLimitController {
     @GetMapping("/rules")
     @Operation(summary = "Get all geographic rate limiting rules",
                description = "Returns all configured geographic rate limiting rules")
-    @ApiResponses(value = {
+    @ApiResponses({
         @ApiResponse(responseCode = "200", description = "Rules retrieved successfully")
     })
     public ResponseEntity<List<GeographicRateLimitConfig>> getAllRules() {
@@ -55,7 +55,7 @@ public class GeographicRateLimitController {
     @PostMapping("/rules")
     @Operation(summary = "Add a new geographic rate limiting rule",
                description = "Creates a new geographic rate limiting rule")
-    @ApiResponses(value = {
+    @ApiResponses({
         @ApiResponse(responseCode = "200", description = "Rule added successfully"),
         @ApiResponse(responseCode = "400", description = "Invalid rule configuration")
     })
@@ -72,7 +72,7 @@ public class GeographicRateLimitController {
     @DeleteMapping("/rules/{ruleId}")
     @Operation(summary = "Remove a geographic rate limiting rule",
                description = "Removes a geographic rate limiting rule by ID")
-    @ApiResponses(value = {
+    @ApiResponses({
         @ApiResponse(responseCode = "200", description = "Rule removed successfully"),
         @ApiResponse(responseCode = "404", description = "Rule not found")
     })
@@ -88,7 +88,7 @@ public class GeographicRateLimitController {
     @GetMapping("/detect")
     @Operation(summary = "Detect geographic location for current request",
                description = "Detects and returns geographic location information for debugging purposes")
-    @ApiResponses(value = {
+    @ApiResponses({
         @ApiResponse(responseCode = "200", description = "Location detected successfully")
     })
     public ResponseEntity<Map<String, Object>> detectLocation(HttpServletRequest request,
@@ -128,7 +128,7 @@ public class GeographicRateLimitController {
     @GetMapping("/stats")
     @Operation(summary = "Get geographic rate limiting statistics",
                description = "Returns cache statistics and performance metrics for geographic rate limiting")
-    @ApiResponses(value = {
+    @ApiResponses({
         @ApiResponse(responseCode = "200", description = "Statistics retrieved successfully")
     })
     public ResponseEntity<Map<String, Object>> getStatistics() {
@@ -143,7 +143,7 @@ public class GeographicRateLimitController {
     @PostMapping("/cache/clear")
     @Operation(summary = "Clear geographic caches",
                description = "Clears all geographic location and configuration caches")
-    @ApiResponses(value = {
+    @ApiResponses({
         @ApiResponse(responseCode = "200", description = "Caches cleared successfully")
     })
     public ResponseEntity<String> clearCaches() {

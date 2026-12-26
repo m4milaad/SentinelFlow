@@ -239,4 +239,17 @@ class GeographicConfigurationResolverTest {
         var stats = resolver.getCacheStats();
         assertEquals(0, stats.get("cacheSize"));
     }
+
+    @Test
+    void aComplianceZoneLimitsWhereARuleApplies() {
+        RateLimitConfig limits = new RateLimitConfig(10, 1, 60000, RateLimitAlgorithm.TOKEN_BUCKET);
+        resolver.addGeographicRule(new GeographicRateLimitConfig("gdpr", "*", null, ComplianceZone.GDPR, limits, 1));
+        GeoLocation germany = GeoLocation.builder().countryCode("DE").complianceZone(ComplianceZone.GDPR).build();
+        GeoLocation brazil = GeoLocation.builder().countryCode("BR").complianceZone(ComplianceZone.LGPD).build();
+
+        assertEquals(1, resolver.getRulesForLocation(germany).size());
+        assertTrue(resolver.getRulesForLocation(brazil).isEmpty());
+        assertNotNull(resolver.resolveGeographicConfig("any", germany));
+        assertNull(resolver.resolveGeographicConfig("any", brazil));
+    }
 }

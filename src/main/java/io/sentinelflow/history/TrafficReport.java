@@ -11,6 +11,12 @@ import java.util.List;
 public record TrafficReport(Instant from, Instant to, Totals totals, Totals previous, List<Point> points,
                             List<AlgorithmTotals> algorithms, List<KeyTotals> keys) {
 
+    public TrafficReport {
+        points = List.copyOf(points);
+        algorithms = List.copyOf(algorithms);
+        keys = List.copyOf(keys);
+    }
+
     public record Totals(long allowed, long rejected) {}
 
     /** @param seconds how long the point covers */

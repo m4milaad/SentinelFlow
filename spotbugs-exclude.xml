@@ -1,77 +1,73 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<!-- Findings that were looked at and are not problems. Fix anything else instead of adding it here. -->
 <FindBugsFilter>
-    <!-- Suppress EI_EXPOSE_REP2 warnings for Spring dependency injection constructors -->
-    <!-- These are legitimate uses where Spring manages the lifecycle -->
+    <!-- Spring hands services to each other. Sharing the same object is the point, a copy would be wrong. -->
     <Match>
         <Bug pattern="EI_EXPOSE_REP2"/>
         <Or>
-            <!-- Spring Services with @Autowired constructors - dependency injection -->
-            <And>
-                <Class name="io.sentinelflow.security.ApiKeyService"/>
-                <Method name="&lt;init&gt;"/>
-            </And>
-            <And>
-                <Class name="io.sentinelflow.security.IpSecurityService"/>
-                <Method name="&lt;init&gt;"/>
-            </And>
-            <And>
-                <Class name="io.sentinelflow.security.SecurityFilter"/>
-                <Method name="&lt;init&gt;"/>
-            </And>
-            <And>
-                <Class name="io.sentinelflow.ratelimit.RateLimiterService"/>
-                <Method name="&lt;init&gt;"/>
-            </And>
-            <And>
-                <Class name="io.sentinelflow.ratelimit.RedisRateLimiterBackend"/>
-                <Method name="&lt;init&gt;"/>
-            </And>
-            <And>
-                <Class name="io.sentinelflow.ratelimit.RedisTokenBucket"/>
-                <Method name="&lt;init&gt;"/>
-            </And>
-            <!-- Spring Configuration classes - dependency injection -->
-            <And>
-                <Class name="io.sentinelflow.config.FilterConfiguration"/>
-                <Method name="&lt;init&gt;"/>
-            </And>
-            <!-- Spring Controllers with dependency injection -->
-            <And>
-                <Class name="io.sentinelflow.controller.AdminController"/>
-                <Method name="&lt;init&gt;"/>
-            </And>
-            <And>
-                <Class name="io.sentinelflow.controller.BenchmarkController"/>
-                <Method name="&lt;init&gt;"/>
-            </And>
-            <And>
-                <Class name="io.sentinelflow.controller.MetricsController"/>
-                <Method name="&lt;init&gt;"/>
-            </And>
-            <And>
-                <Class name="io.sentinelflow.controller.RateLimitConfigController"/>
-                <Method name="&lt;init&gt;"/>
-            </And>
-            <And>
-                <Class name="io.sentinelflow.controller.RateLimitController"/>
-                <Method name="&lt;init&gt;"/>
-            </And>
-            <!-- Service classes with dependency injection -->
-            <And>
-                <Class name="io.sentinelflow.ratelimit.ConfigurationResolver"/>
-                <Method name="&lt;init&gt;"/>
-            </And>
-            <And>
-                <Class name="io.sentinelflow.ratelimit.SentinelFlowService"/>
-                <Method name="&lt;init&gt;"/>
-            </And>
+            <Field type="io.micrometer.core.instrument.MeterRegistry"/>
+            <Field type="io.sentinelflow.adaptive.AdaptiveRateLimitEngine"/>
+            <Field type="io.sentinelflow.adaptive.AnomalyDetector"/>
+            <Field type="io.sentinelflow.adaptive.TrafficPatternAnalyzer"/>
+            <Field type="io.sentinelflow.adaptive.UserBehaviorModeler"/>
+            <Field type="io.sentinelflow.config.CorsConfigurationProperties"/>
+            <Field type="io.sentinelflow.config.SecurityConfiguration"/>
+            <Field type="io.sentinelflow.geo.GeoLocationService"/>
+            <Field type="io.sentinelflow.geo.GeographicAwareConfigurationResolver"/>
+            <Field type="io.sentinelflow.geo.GeographicConfigurationResolver"/>
+            <Field type="io.sentinelflow.history.ReportService"/>
+            <Field type="io.sentinelflow.loadtest.LoadTestService"/>
+            <Field type="io.sentinelflow.monitoring.MetricsService"/>
+            <Field type="io.sentinelflow.ratelimit.CompositeRateLimiterService"/>
+            <Field type="io.sentinelflow.ratelimit.ConfigurationResolver"/>
+            <Field type="io.sentinelflow.ratelimit.InMemoryRateLimiterBackend"/>
+            <Field type="io.sentinelflow.ratelimit.RateLimiterBackend"/>
+            <Field type="io.sentinelflow.ratelimit.RateLimiterConfiguration"/>
+            <Field type="io.sentinelflow.ratelimit.RateLimiterService"/>
+            <Field type="io.sentinelflow.ratelimit.SavedLimits"/>
+            <Field type="io.sentinelflow.ratelimit.SentinelFlowService"/>
+            <Field type="io.sentinelflow.schedule.ScheduleManagerService"/>
+            <Field type="io.sentinelflow.security.ApiKeyRegistry"/>
+            <Field type="io.sentinelflow.security.SecurityFilter"/>
+            <Field type="io.sentinelflow.security.abuse.AbuseMitigationProperties"/>
+            <Field type="io.sentinelflow.security.admin.AdminSecurityProperties"/>
+            <Field type="io.sentinelflow.storage.SharedStore"/>
+            <Field type="org.springframework.data.redis.core.RedisTemplate"/>
+            <Field type="org.springframework.data.redis.core.StringRedisTemplate"/>
+            <Field type="tools.jackson.databind.ObjectMapper"/>
         </Or>
     </Match>
-    
-    <!-- Suppress EI_EXPOSE_REP and EI_EXPOSE_REP2 for Spring Configuration Properties -->
-    <!-- These classes need to work with Spring's property binding mechanism -->
+
+    <!-- Spring fills these from application.properties, through the getters and setters. -->
     <Match>
         <Bug pattern="EI_EXPOSE_REP,EI_EXPOSE_REP2"/>
-        <Class name="io.sentinelflow.config.SecurityConfiguration"/>
+        <Class name="~io\.sentinelflow\.(config\.SecurityConfiguration|security\.abuse\.AbuseMitigationProperties|security\.admin\.AdminSecurityProperties)(\$.*)?"/>
+    </Match>
+
+    <!-- JSON bodies. Each one belongs to a single request and nothing keeps or changes it afterwards. -->
+    <Match>
+        <Bug pattern="EI_EXPOSE_REP,EI_EXPOSE_REP2"/>
+        <Class name="~io\.sentinelflow\.(models\..*(Request|Response|Info|Status)|ratelimit\.CompositeRateLimitConfig)(\$.*)?"/>
+    </Match>
+
+    <!-- A schedule is replaced as a whole. Nothing changes a TransitionConfig after it was read from JSON. -->
+    <Match>
+        <Bug pattern="EI_EXPOSE_REP,EI_EXPOSE_REP2"/>
+        <Class name="io.sentinelflow.schedule.RateLimitSchedule"/>
+        <Field name="transition"/>
+    </Match>
+
+    <!-- A guard in case a lookup finds nothing. The lookup of today always has an answer, tests cover both. -->
+    <Match>
+        <Bug pattern="RCN_REDUNDANT_NULLCHECK_OF_NONNULL_VALUE"/>
+        <Class name="io.sentinelflow.geo.GeographicRateLimitService"/>
+        <Method name="checkGeographicRateLimit"/>
+    </Match>
+
+    <!-- One signing key per start, from SecureRandom. The rule is about java.util.Random in loops. -->
+    <Match>
+        <Bug pattern="DMI_RANDOM_USED_ONLY_ONCE"/>
+        <Class name="io.sentinelflow.security.admin.AdminSecurityProperties"/>
+        <Method name="generateMissingSigningKey"/>
     </Match>
 </FindBugsFilter>

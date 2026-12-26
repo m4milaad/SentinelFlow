@@ -173,4 +173,27 @@ class CDNHeaderParserTest {
         assertNotNull(genericLocation);
         assertEquals("MX", genericLocation.getCountryCode());
     }
+
+    @Test
+    void ignoresAnUnknownCountry() {
+        for (String header : new String[] {"CF-IPCountry", "CloudFront-Viewer-Country", "X-MS-Country-Code",
+            "X-Country-Code", "X-GeoIP-Country"}) {
+            assertNull(cdnHeaderParser.parseHeaders(Map.of(header, "XX")), header);
+        }
+    }
+
+    @Test
+    void recognizesTheGeoIpHeader() {
+        assertTrue(cdnHeaderParser.hasGeographicHeaders(Map.of("X-GeoIP-Country", "MX")));
+        assertFalse(cdnHeaderParser.hasGeographicHeaders(Map.of("Accept", "text/html")));
+    }
+
+    @Test
+    void readsTheAzureCountry() {
+        GeoLocation location = cdnHeaderParser.parseHeaders(Map.of("X-MS-Country-Code", "BR"));
+
+        assertEquals("BR", location.getCountryCode());
+        assertEquals(ComplianceZone.LGPD, location.getComplianceZone());
+        assertEquals("CDN_HEADER_AZURE", location.getDetectionSource());
+    }
 }

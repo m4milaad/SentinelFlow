@@ -41,7 +41,7 @@ public final class WildcardPatternMatcher {
         if (text.length() > MAX_INPUT_LENGTH || pattern.length() > MAX_INPUT_LENGTH) {
             return false;
         }
-        if (pattern.equals("*")) {
+        if ("*".equals(pattern)) {
             return true;
         }
 

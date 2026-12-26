@@ -46,7 +46,7 @@ public class PerformanceController {
     @PostMapping("/baseline")
     @Operation(summary = "Store performance baseline",
                description = "Records a new performance baseline for future regression analysis")
-    @ApiResponses(value = {
+    @ApiResponses({
         @ApiResponse(responseCode = "200", 
                     description = "Baseline stored successfully"),
         @ApiResponse(responseCode = "400", 
@@ -70,7 +70,7 @@ public class PerformanceController {
     @PostMapping("/regression/analyze")
     @Operation(summary = "Analyze performance regression",
                description = "Compares current performance against historical baselines to detect regressions")
-    @ApiResponses(value = {
+    @ApiResponses({
         @ApiResponse(responseCode = "200", 
                     description = "Regression analysis completed",
                     content = @Content(mediaType = "application/json",
@@ -111,7 +111,7 @@ public class PerformanceController {
     @PostMapping("/baseline/store-and-analyze")
     @Operation(summary = "Store baseline and analyze regression",
                description = "Performs regression analysis and then stores the baseline for future comparisons")
-    @ApiResponses(value = {
+    @ApiResponses({
         @ApiResponse(responseCode = "200", 
                     description = "Analysis and storage completed",
                     content = @Content(mediaType = "application/json",
@@ -141,7 +141,7 @@ public class PerformanceController {
     @GetMapping("/baseline/{testName}")
     @Operation(summary = "Get performance baselines for a test",
                description = "Retrieves historical performance baseline data for the specified test")
-    @ApiResponses(value = {
+    @ApiResponses({
         @ApiResponse(responseCode = "200", 
                     description = "Baselines retrieved successfully",
                     content = @Content(mediaType = "application/json",
@@ -168,7 +168,7 @@ public class PerformanceController {
     @GetMapping("/trend/{testName}")
     @Operation(summary = "Get performance trend for a test",
                description = "Retrieves performance trend data showing how metrics have changed over time")
-    @ApiResponses(value = {
+    @ApiResponses({
         @ApiResponse(responseCode = "200", 
                     description = "Trend data retrieved successfully",
                     content = @Content(mediaType = "application/json",

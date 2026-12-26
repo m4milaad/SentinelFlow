@@ -3,7 +3,7 @@ package io.sentinelflow.adaptive;
 /**
  * Anomaly detection score for traffic patterns
  */
-public class AnomalyScore {
+public final class AnomalyScore {
     
     private boolean isAnomaly;
     private String severity; // LOW, MEDIUM, HIGH, CRITICAL

@@ -260,4 +260,35 @@ class RegressionDetectionLogicTest {
         PerformanceRegressionResult secondResult = regressionService.analyzeRegression(thirdBaseline, null);
         assertEquals(newBaseline.getAverageResponseTime(), secondResult.getPreviousBaseline().getAverageResponseTime());
     }
+
+    @Test
+    @DisplayName("Should rate a regression by how far it is over the threshold")
+    void testSeverityLevels() {
+        PerformanceBaseline previous = new PerformanceBaseline("SeverityTest", 100.0, 200.0, 1000.0, 95.0);
+        previous.setTimestamp(LocalDateTime.now().minusDays(1));
+        regressionService.storeBaseline(previous);
+        double threshold = new PerformanceRegressionResult.RegressionThresholds().getResponseTimeThreshold();
+
+        assertEquals(PerformanceRegressionResult.RegressionSeverity.MINOR, severityAt(threshold * 1.2));
+        assertEquals(PerformanceRegressionResult.RegressionSeverity.MODERATE, severityAt(threshold * 1.7));
+        assertEquals(PerformanceRegressionResult.RegressionSeverity.MAJOR, severityAt(threshold * 2.5));
+        assertEquals(PerformanceRegressionResult.RegressionSeverity.CRITICAL, severityAt(threshold * 3.5));
+    }
+
+    private PerformanceRegressionResult.RegressionSeverity severityAt(double percentSlower) {
+        return regressionService.analyzeRegression(
+            new PerformanceBaseline("SeverityTest", 100.0 + percentSlower, 200.0, 1000.0, 95.0), null)
+            .getRegressionSeverity();
+    }
+
+    @Test
+    @DisplayName("Should not report a regression against a baseline of zero")
+    void testZeroBaseline() {
+        PerformanceBaseline previous = new PerformanceBaseline("ZeroTest", 0.0, 0.0, 0.0, 0.0);
+        previous.setTimestamp(LocalDateTime.now().minusDays(1));
+        regressionService.storeBaseline(previous);
+
+        assertFalse(regressionService.analyzeRegression(
+            new PerformanceBaseline("ZeroTest", 100.0, 200.0, 1000.0, 95.0), null).isHasRegression());
+    }
 }

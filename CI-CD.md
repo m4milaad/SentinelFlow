@@ -29,13 +29,15 @@ The pipeline enforces the following quality gates:
 Triggered on:
 - Push to `main` or `develop` branches
 - Pull requests to `main` or `develop` branches
-- Manual dispatch
+- Version tags (`v*`)
+- Manual dispatch, with only the jobs you select
 
 **Jobs:**
 - `test` - Runs tests with Redis service and generates coverage reports
 - `static-analysis` - Runs SpotBugs, PMD, and Checkstyle analysis
 - `security-scan` - Performs OWASP dependency vulnerability scanning
-- `build-and-push` - Builds and pushes Docker images (only on push to main/develop)
+- `load-test` - Runs the basic load test and the stress test
+- `build-and-push` - Builds and scans the Docker image. Publishes it only for version tags and manual runs
 - `quality-gate` - Validates all quality gates
 
 ### Pipeline Validation (`.github/workflows/pipeline-test.yml`)
@@ -63,7 +65,7 @@ Images are pushed to GitHub Container Registry with tags:
 ## Security Features
 
 - **Dependency Scanning**: Snyk when the `SNYK_TOKEN` secret is set, otherwise Trivy; OWASP Dependency Check (CVSS threshold of 7) in manual runs
-- **Container Scanning**: Trivy vulnerability scanner for Docker images
+- **Container Scanning**: Trivy vulnerability scanner for Docker images. An image is only published after it passed
 - **Code Analysis**: SpotBugs static analysis for potential security issues
 - **SARIF Integration**: Security results uploaded to GitHub Security tab
 

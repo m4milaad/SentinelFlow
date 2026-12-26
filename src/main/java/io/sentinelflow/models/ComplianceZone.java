@@ -2,6 +2,7 @@ package io.sentinelflow.models;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Compliance zones for geographic rate limiting.
@@ -34,7 +35,7 @@ public enum ComplianceZone {
 
     ComplianceZone(String name, List<String> applicableRegions) {
         this.name = name;
-        this.applicableRegions = applicableRegions;
+        this.applicableRegions = List.copyOf(applicableRegions);
     }
 
     public String getName() {
@@ -57,7 +58,7 @@ public enum ComplianceZone {
         }
 
         for (ComplianceZone zone : values()) {
-            if (zone.getApplicableRegions().contains(countryCode.toUpperCase())) {
+            if (zone.getApplicableRegions().contains(countryCode.toUpperCase(Locale.ROOT))) {
                 return zone;
             }
         }
@@ -72,6 +73,6 @@ public enum ComplianceZone {
      * @return true if the country is subject to this compliance zone
      */
     public boolean appliesTo(String countryCode) {
-        return countryCode != null && applicableRegions.contains(countryCode.toUpperCase());
+        return countryCode != null && applicableRegions.contains(countryCode.toUpperCase(Locale.ROOT));
     }
 }

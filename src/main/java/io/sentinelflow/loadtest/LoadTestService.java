@@ -159,7 +159,7 @@ public class LoadTestService {
             try {
                 request.setHeader(name, value);
             } catch (IllegalArgumentException e) {
-                throw new ApiException(HttpStatus.BAD_REQUEST, "The header " + name + " cannot be sent");
+                throw new ApiException(HttpStatus.BAD_REQUEST, "The header " + name + " cannot be sent", e);
             }
         });
         return request.setHeader("Content-Type", "application/json").setHeader(HEADER, token);

@@ -64,8 +64,12 @@ public class RateLimitConfig {
 
     @Override
     public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null || getClass() != o.getClass()) return false;
+        if (this == o) {
+            return true;
+        }
+        if (o == null || getClass() != o.getClass()) {
+            return false;
+        }
         RateLimitConfig that = (RateLimitConfig) o;
         return capacity == that.capacity && 
                refillRate == that.refillRate && 

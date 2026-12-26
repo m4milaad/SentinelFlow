@@ -142,4 +142,14 @@ class SystemMetricsCollectorTest {
         SystemHealth health = collector.getCurrentHealth();
         assertEquals(450.0, health.getResponseTimeP95(), 0.001);
     }
+
+    @Test
+    void redisIsUnhealthyOnlyWhenItSaysSo() {
+        HealthIndicator down = () -> Health.down().build();
+        HealthIndicator unknown = () -> null;
+        when(healthRegistry.getContributor("redis")).thenReturn(down, unknown);
+
+        assertFalse(collector.getCurrentHealth().isRedisHealthy());
+        assertTrue(collector.getCurrentHealth().isRedisHealthy());
+    }
 }

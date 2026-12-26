@@ -21,7 +21,7 @@ public class AbuseAuditLog {
     private static final Logger logger = LoggerFactory.getLogger(AbuseAuditLog.class);
     private static final int DEFAULT_MAX_ENTRIES = 10000;
 
-    private final LinkedList<AuditEntry> entries = new LinkedList<>();
+    private final List<AuditEntry> entries = new LinkedList<>();
     private final int maxEntries;
 
     public AbuseAuditLog() {

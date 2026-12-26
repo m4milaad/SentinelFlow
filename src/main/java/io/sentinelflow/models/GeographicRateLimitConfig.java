@@ -90,11 +90,7 @@ public class GeographicRateLimitConfig {
         }
 
         // Check compliance zone match
-        if (complianceZone != null && !complianceZone.equals(geoLocation.getComplianceZone())) {
-            return false;
-        }
-
-        return true;
+        return complianceZone == null || complianceZone.equals(geoLocation.getComplianceZone());
     }
 
     /**
@@ -197,8 +193,12 @@ public class GeographicRateLimitConfig {
 
     @Override
     public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null || getClass() != o.getClass()) return false;
+        if (this == o) {
+            return true;
+        }
+        if (o == null || getClass() != o.getClass()) {
+            return false;
+        }
         GeographicRateLimitConfig that = (GeographicRateLimitConfig) o;
         return priority == that.priority &&
                 enabled == that.enabled &&

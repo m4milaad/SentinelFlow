@@ -34,7 +34,7 @@ public class AnomalyDetector {
     private static final long IDLE_MS = TimeUnit.HOURS.toMillis(1);
 
     /** Tokens requested in the second that is still running. */
-    private static class CurrentSecond {
+    private static final class CurrentSecond {
         long second;
         double tokens;
     }
@@ -145,7 +145,7 @@ public class AnomalyDetector {
         boolean isAnomaly = Math.abs(zScore) > Z_SCORE_THRESHOLD;
         
         String severity = calculateSeverity(zScore);
-        String type = classifyAnomalyType(current, baseline, zScore);
+        String type = classifyAnomalyType(zScore);
         double confidence = Math.min(Math.abs(zScore) / Z_SCORE_THRESHOLD, 1.0);
         
         if (isAnomaly) {
@@ -153,15 +153,13 @@ public class AnomalyDetector {
                        key, type, severity, zScore);
         }
         
-        AnomalyScore score = AnomalyScore.builder()
+        return AnomalyScore.builder()
             .isAnomaly(isAnomaly)
             .severity(severity)
             .type(type)
             .confidence(confidence)
             .zScore(zScore)
             .build();
-
-        return score;
     }
     
     /**
@@ -249,7 +247,7 @@ public class AnomalyDetector {
     /**
      * Classify type of anomaly
      */
-    private String classifyAnomalyType(TrafficStats current, TrafficStats baseline, double zScore) {
+    private String classifyAnomalyType(double zScore) {
         if (Math.abs(zScore) < Z_SCORE_THRESHOLD) {
             return "NONE";
         }

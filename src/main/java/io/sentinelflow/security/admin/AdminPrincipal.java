@@ -10,6 +10,10 @@ public record AdminPrincipal(
     Set<AdminRole> roles,
     String passwordHash
 ) {
+    public AdminPrincipal {
+        roles = Set.copyOf(roles);
+    }
+
     /**
      * Create an AdminPrincipal without a password hash (e.g., from a validated JWT).
      */

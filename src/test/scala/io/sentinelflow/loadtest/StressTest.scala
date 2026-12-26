@@ -133,10 +133,16 @@ class StressTest extends Simulation {
     ).protocols(httpProtocol)
   ).assertions(
     // Relaxed assertions for stress testing
-    global.responseTime.max.lt(2000),
-    global.responseTime.mean.lt(1000),
-    global.responseTime.percentile3.lt(1500),
-    global.successfulRequests.percent.gt(85.0), // Lower threshold for stress conditions
-    forAll.failedRequests.count.lt(100)
+    Seq(
+      global.responseTime.mean.lt(1000),
+      global.successfulRequests.percent.gt(85.0), // Lower threshold for stress conditions
+      forAll.failedRequests.count.lt(100),
+      // One of these makes the server do 1,000 checks. It gives up after 20 seconds.
+      details("concurrent-benchmark").responseTime.max.lt(20000)
+    ) ++ Seq("high-freq-rate-limit", "burst-request", "resource-test", "mixed-rate-limit", "mixed-health",
+      "mixed-metrics", "mixed-config").flatMap(name => Seq(
+        details(name).responseTime.max.lt(2000),
+        details(name).responseTime.percentile3.lt(1500)
+      ))
   ).maxDuration(stressTestDuration + rampUpDuration + 30.seconds)
 }

@@ -13,7 +13,6 @@ import org.springframework.stereotype.Service;
 
 import java.io.File;
 import java.io.IOException;
-import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -193,19 +192,29 @@ public class PerformanceRegressionService {
     }
     
     private double calculatePercentageIncrease(double oldValue, double newValue) {
-        if (oldValue == 0) return 0;
-        return ((newValue - oldValue) / oldValue) * 100;
+        if (oldValue == 0) {
+            return 0;
+        }
+        return (newValue - oldValue) / oldValue * 100;
     }
     
     private double calculatePercentageDecrease(double oldValue, double newValue) {
-        if (oldValue == 0) return 0;
-        return ((oldValue - newValue) / oldValue) * 100;
+        if (oldValue == 0) {
+            return 0;
+        }
+        return (oldValue - newValue) / oldValue * 100;
     }
     
     private RegressionSeverity getSeverityFromIncrease(double increase, double threshold) {
-        if (increase < threshold * 1.5) return RegressionSeverity.MINOR;
-        if (increase < threshold * 2.0) return RegressionSeverity.MODERATE;
-        if (increase < threshold * 3.0) return RegressionSeverity.MAJOR;
+        if (increase < threshold * 1.5) {
+            return RegressionSeverity.MINOR;
+        }
+        if (increase < threshold * 2.0) {
+            return RegressionSeverity.MODERATE;
+        }
+        if (increase < threshold * 3.0) {
+            return RegressionSeverity.MAJOR;
+        }
         return RegressionSeverity.CRITICAL;
     }
     
