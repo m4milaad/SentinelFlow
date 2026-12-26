@@ -1,33 +1,25 @@
 import { cn } from "@/lib/utils";
 
-const half =
-  "M304 16H106C51 16 1 55 1 106S45 189 96 189H190L99 154C54 137 57 85 106 85H213Q234 85 248 71Z";
-
-const Wordmark = () => (
-  <svg viewBox="0 0 878 109" className="h-[1.05rem] shrink-0 fill-foreground" fillRule="evenodd" aria-hidden="true">
-    <path transform="translate(0 0)" d="M81 35H58C57 27 51 22 41 22C32 22 27 26 27 32C27 40 36 43 49 46C69 51 83 58 83 77C83 97 66 109 42 109C18 109 2 97 0 76H23C25 85 32 91 43 91C53 91 60 87 60 80C60 72 51 69 36 65C17 60 4 54 4 35C4 16 20 4 42 4C65 4 80 16 81 35Z" />
-    <path transform="translate(88 0)" d="M80 74H22C23 85 30 91 41 91Q52 91 57 83H79C74 99 60 109 41 109C16 109 0 93 0 69S17 28 41 28C65 28 83 45 80 74ZM22 60H59C57 50 51 45 41 45S25 50 22 60Z" />
-    <path transform="translate(177 0)" d="M0 106V30H22V40Q30 28 47 28C65 28 77 40 77 60V106H55V64C55 53 49 47 39 47S22 54 22 65V106Z" />
-    <path transform="translate(257 0)" d="M12 10H34V30H52V47H34V80Q34 90 44 90L52 89V106Q45 108 37 108Q12 108 12 83V47H0V30H12Z" />
-    <path transform="translate(316 0)" d="M2 30H24V106H2ZM0 12A13 12 0 1 0 26 12A13 12 0 1 0 0 12Z" />
-    <path transform="translate(353 0)" d="M0 106V30H22V40Q30 28 47 28C65 28 77 40 77 60V106H55V64C55 53 49 47 39 47S22 54 22 65V106Z" />
-    <path transform="translate(438 0)" d="M80 74H22C23 85 30 91 41 91Q52 91 57 83H79C74 99 60 109 41 109C16 109 0 93 0 69S17 28 41 28C65 28 83 45 80 74ZM22 60H59C57 50 51 45 41 45S25 50 22 60Z" />
-    <path transform="translate(528 0)" d="M0 5H22V106H0Z" />
-    <path transform="translate(563 0)" d="M0 5H68V24H23V49H63V68H23V106H0Z" />
-    <path transform="translate(641 0)" d="M0 5H22V106H0Z" />
-    <path transform="translate(671 0)" d="M0 68.5A42 40.5 0 1 0 84 68.5A42 40.5 0 1 0 0 68.5ZM22 68.5A20 22 0 1 0 62 68.5A20 22 0 1 0 22 68.5Z" />
-    <path transform="translate(754 0)" d="M0 30H23L37 79L52 30H72L88 79L102 30H124L99 106H77L62 60L47 106H25Z" />
-  </svg>
-);
-
-/** The logo. Its white parts turn dark in light mode. */
+/** The logo: the O of FLOW is the mark, so the collapsed sidebar shows only that. */
 export const Brand = ({ iconOnly = false, className }: { iconOnly?: boolean; className?: string }) => (
-  <span className={cn("flex items-center gap-2.5", className)}>
-    <svg viewBox="0 0 304 304" className="h-7 w-7 shrink-0" aria-hidden="true">
-      <path className="fill-foreground" d={half} />
-      <path fill="#00DFAB" transform="rotate(180 152 152)" d={half} />
-    </svg>
-    {!iconOnly && <Wordmark />}
+  <span className={cn("block shrink-0", iconOnly ? "w-8" : "w-44", className)}>
+    {iconOnly ? (
+      <svg viewBox="0 0 100 100" aria-hidden="true">
+        <path fill="#1B36E0" d="M0 0H100V100H0Z" />
+        <path fill="#F4F1FF" d="M50 12V88L12 50Z" />
+        <path fill="#FF4F1F" d="M50 12L88 50L50 88Z" />
+      </svg>
+    ) : (
+      <svg viewBox="0 0 1213 100" aria-hidden="true">
+        <path
+          className="fill-[#1B36E0] dark:fill-[#F4F1FF]"
+          fillRule="evenodd"
+          d="M0 0L100 0L100 100L0 100ZM36 26L100 26L100 40L36 40ZM0 60L64 60L64 74L0 74ZM107 0L207 0L207 100L107 100ZM143 26L207 26L207 40L143 40ZM143 60L207 60L207 74L143 74ZM214 0L314 0L314 100L214 100ZM252 0L280 0L280 56ZM276 100L248 100L248 44ZM321 0L421 0L421 38L389 38L389 100L353 100L353 38L321 38ZM428 0L464 0L464 100L428 100ZM471 0L571 0L571 100L471 100ZM509 0L537 0L537 56ZM533 100L505 100L505 44ZM578 0L678 0L678 100L578 100ZM614 26L678 26L678 40L614 40ZM614 60L678 60L678 74L614 74ZM685 0L721 0L721 62L769 62L769 100L685 100ZM776 0L868 0L868 26L812 26L812 40L868 40L868 66L812 66L812 100L776 100ZM875 0L911 0L911 62L959 62L959 100L875 100ZM966 0L1066 0L1066 100L966 100ZM1073 0L1213 0L1213 100L1073 100ZM1105 0L1129 0L1117 62ZM1157 0L1181 0L1169 62ZM1131 100L1155 100L1143 38Z"
+        />
+        <path className="fill-[#F4F1FF] dark:fill-[#1B36E0]" d="M1016 12L1016 88L978 50Z" />
+        <path fill="#FF4F1F" d="M1016 12L1054 50L1016 88Z" />
+      </svg>
+    )}
     <span className="sr-only">SentinelFlow</span>
   </span>
 );

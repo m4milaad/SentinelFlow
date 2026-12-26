@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 304 304" width="304" height="304" role="img" aria-label="SentinelFlow">
-<style>.a{fill:#0a0a0a}@media (prefers-color-scheme:dark){.a{fill:#fff}}</style>
-<path class="a" d="M304 16H106C51 16 1 55 1 106S45 189 96 189H190L99 154C54 137 57 85 106 85H213Q234 85 248 71Z"/>
-<path fill="#00DFAB" transform="rotate(180 152 152)" d="M304 16H106C51 16 1 55 1 106S45 189 96 189H190L99 154C54 137 57 85 106 85H213Q234 85 248 71Z"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" role="img" aria-label="SentinelFlow">
+<path fill="#1B36E0" d="M0 0H100V100H0Z"/>
+<path fill="#F4F1FF" d="M50 12V88L12 50Z"/>
+<path fill="#FF4F1F" d="M50 12L88 50L50 88Z"/>
 </svg>

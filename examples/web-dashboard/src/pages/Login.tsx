@@ -47,7 +47,7 @@ const Login = () => {
   return (
     <main className="grid min-h-dvh lg:grid-cols-[minmax(26rem,2fr)_3fr]">
       <div className="flex flex-col justify-between gap-12 p-6 sm:p-12">
-        <Brand />
+        <Brand className="w-64" />
         <div className="w-full max-w-sm">
           <h1 className="text-2xl font-semibold tracking-tight">Sign in</h1>
           <p className="mb-8 mt-1.5 text-muted-foreground">Use an admin account of your rate limiter.</p>
