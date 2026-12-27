@@ -35,18 +35,18 @@ public class RateLimiterMetricsBinder implements MeterBinder {
 
         // Counter: total allowed requests (from MetricsService counters)
         FunctionCounter.builder("sentinel_requests_allowed_total", metricsService,
-                ms -> ms.getMetrics().getTotalAllowedRequests())
+                MetricsService::getTotalAllowedRequests)
             .description("Total number of allowed requests")
             .register(registry);
 
         // Counter: total denied requests
         FunctionCounter.builder("sentinel_requests_denied_total", metricsService,
-                ms -> ms.getMetrics().getTotalDeniedRequests())
+                MetricsService::getTotalDeniedRequests)
             .description("Total number of denied/rate-limited requests")
             .register(registry);
 
         FunctionCounter.builder("sentinel_requests_would_block_total", metricsService,
-                ms -> ms.getMetrics().getTotalWouldBlockRequests())
+                MetricsService::getTotalWouldBlockRequests)
             .description("Requests over a limit in test mode, which were allowed")
             .register(registry);
 

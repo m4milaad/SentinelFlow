@@ -66,9 +66,11 @@ class RateLimiterMetricsBinderTest {
         metricsService.recordAllowedRequest("test-key");
         metricsService.recordAllowedRequest("test-key");
         metricsService.recordDeniedRequest("test-key");
+        metricsService.recordWouldBlock("test-key");
 
         assertEquals(2.0, registry.find("sentinel_requests_allowed_total").functionCounter().count());
         assertEquals(1.0, registry.find("sentinel_requests_denied_total").functionCounter().count());
+        assertEquals(1.0, registry.find("sentinel_requests_would_block_total").functionCounter().count());
     }
 
     @Test

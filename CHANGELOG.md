@@ -83,6 +83,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - When several patterns match a key, the longest one wins.
 
 ### Fixed
+- `/actuator/prometheus` copied the data of every key for each counter, and took seconds with many keys.
 - A pattern such as `shop:*` did not match a key that itself contains a `*`.
 - `/api/ratelimit/check` never used Redis: every instance allowed the full limit.
 - Leaky bucket and composite limits in `/check` did not limit anything.

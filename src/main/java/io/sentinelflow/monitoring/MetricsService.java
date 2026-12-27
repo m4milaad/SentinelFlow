@@ -177,6 +177,19 @@ public class MetricsService {
         return redisConnected;
     }
 
+    // The totals alone. getMetrics() copies the data of every key, far too much for each metrics scrape
+    public long getTotalAllowedRequests() {
+        return totalAllowedRequests.get();
+    }
+
+    public long getTotalDeniedRequests() {
+        return totalDeniedRequests.get();
+    }
+
+    public long getTotalWouldBlockRequests() {
+        return totalWouldBlockRequests.get();
+    }
+
     public MetricsResponse getMetrics() {
         Map<String, MetricsResponse.KeyMetrics> metrics = new ConcurrentHashMap<>();
         
