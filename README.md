@@ -37,7 +37,7 @@ SentinelFlow decides whether to allow a request for a given key, such as `user:1
 
 ## Quick Start
 
-This example uses Bash, Java 25 or later, OpenSSL, and the [v2.0.0 JAR](#installation). Start Redis on `localhost:6379` for shared counters. Replace the example credentials before starting the service.
+This example uses Bash, Java 25 or later, OpenSSL, and the [v2.0.1 JAR](#installation). Start Redis on `localhost:6379` for shared counters. Replace the example credentials before starting the service.
 
 ### 1. Start the Application
 
@@ -47,10 +47,10 @@ export ADMIN_PASSWORD=your-admin-password  # login for the dashboard and the man
 export ADMIN_JWT_SIGNING_KEY=$(openssl rand -hex 32)
 
 # Simple startup (Redis on localhost:6379; without Redis each instance counts in its own memory)
-java -jar sentinelflow-2.0.0.jar
+java -jar sentinelflow-2.0.1.jar
 
 # With external Redis
-java -jar sentinelflow-2.0.0.jar \
+java -jar sentinelflow-2.0.1.jar \
   --spring.data.redis.host=your-redis-server \
   --spring.data.redis.port=6379
 ```
@@ -109,10 +109,10 @@ The application will be available at:
 Needs Java 25. The dashboard is inside.
 
 ```bash
-wget https://github.com/m4milaad/SentinelFlow/releases/download/v2.0.0/sentinelflow-2.0.0.jar
+wget https://github.com/m4milaad/SentinelFlow/releases/download/v2.0.1/sentinelflow-2.0.1.jar
 
 # Verify the checksum (optional)
-wget https://github.com/m4milaad/SentinelFlow/releases/download/v2.0.0/SHA256SUMS
+wget https://github.com/m4milaad/SentinelFlow/releases/download/v2.0.1/SHA256SUMS
 sha256sum -c --ignore-missing SHA256SUMS
 ```
 
@@ -125,7 +125,7 @@ docker run -p 8080:8080 \
   -e ADMIN_PASSWORD=your-admin-password \
   -e SPRING_DATA_REDIS_HOST=your-redis-server \
   -e RATELIMITER_SECURITY_IP_WHITELIST= \
-  ghcr.io/m4milaad/sentinelflow:2.0.0
+  ghcr.io/m4milaad/sentinelflow:2.0.1
 
 # Or build and start it together with Redis from a clone of the repository
 cp .env.example .env   # then fill in the values
@@ -139,7 +139,7 @@ git clone https://github.com/m4milaad/sentinelflow.git
 cd sentinelflow
 (cd examples/web-dashboard && npm ci && npm run build)   # optional, puts the dashboard into the JAR
 ./mvnw clean install
-java -jar target/sentinelflow-2.0.0.jar
+java -jar target/sentinelflow-2.0.1.jar
 ```
 
 ## Architecture
@@ -769,7 +769,7 @@ By default each instance then counts in its own memory, and goes back to Redis o
 version: '3.8'
 services:
   rate-limiter:
-    image: ghcr.io/m4milaad/sentinelflow:2.0.0
+    image: ghcr.io/m4milaad/sentinelflow:2.0.1
     ports:
       - "8080:8080"
     environment:

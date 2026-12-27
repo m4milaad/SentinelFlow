@@ -72,7 +72,7 @@ kubectl get all -n rate-limiter-dev
 cp k8s/environments/prod/secrets.env.example k8s/environments/prod/secrets.env
 
 # Deploy to production with specific image tag
-./scripts/deployment/deploy.sh prod IMAGE_TAG=2.0.0
+./scripts/deployment/deploy.sh prod IMAGE_TAG=2.0.1
 
 # Verify deployment
 kubectl get pods -n rate-limiter
@@ -158,7 +158,7 @@ private addresses in. `storageClassName` in `base/redis.yaml` must exist in your
 
 ```bash
 # Use the deployment script
-./scripts/deployment/deploy.sh prod IMAGE_TAG=2.0.0
+./scripts/deployment/deploy.sh prod IMAGE_TAG=2.0.1
 
 # Or with dry-run
 DRY_RUN=true ./scripts/deployment/deploy.sh prod
