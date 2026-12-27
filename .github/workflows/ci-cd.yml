@@ -266,8 +266,9 @@ jobs:
         restore-keys: ${{ runner.os }}-m2
 
     # Trivy reads the versions from ~/.m2. Without them Maven Central blocks it for too many requests.
+    # The full plugin name saves Maven a lookup there that can fail as well.
     - name: Resolve Maven dependencies
-      run: ./mvnw -B -ntp -q dependency:resolve
+      run: ./mvnw -B -ntp -q org.apache.maven.plugins:maven-dependency-plugin:resolve
 
     - name: Make a folder for the reports
       run: mkdir reports
@@ -553,7 +554,7 @@ jobs:
       run: |
         ./mvnw -B -ntp -f clients/java/pom.xml clean verify
         ./mvnw -B -ntp -f clients/java/pom.xml clean verify \
-          -Dspring-boot.version="$(./mvnw -q -ntp help:evaluate -Dexpression=project.parent.version -DforceStdout)"
+          -Dspring-boot.version="$(./mvnw -q -ntp org.apache.maven.plugins:maven-help-plugin:evaluate -Dexpression=project.parent.version -DforceStdout)"
 
     - name: Show the log of the server
       if: failure()
