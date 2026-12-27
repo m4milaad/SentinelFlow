@@ -29,15 +29,16 @@ class LogFormatTest {
         layout.start();
 
         String log = layout.doLayout(new LoggingEvent("test", context.getLogger("test"), Level.WARN,
-            "Rejected key={}", null, new Object[] {"a\r\n12:00:00.000 [main] INFO forged\n\nforged"}));
+            "Rejected key={}", new IllegalStateException("b\n12:00:00.000 [main] INFO forged"),
+            new Object[] {"a\r\n12:00:00.000 [main] INFO forged\n\nforged"}));
 
         assertThat(log.lines().skip(1)).isNotEmpty().allMatch(line -> line.isEmpty() || line.startsWith("    "));
-        assertThat(log).contains("Rejected key=a");
+        assertThat(log).contains("Rejected key=a", "LogFormatTest.java").containsOnlyOnce("IllegalStateException: b").endsWith(System.lineSeparator());
     }
 
     @Test
     void productionLogsJson() {
         assertThat(new ClassPathResource("application-production.properties").exists()).isTrue();
-        assertThat(config).containsPattern("<springProfile name=\"production\">\\s*<root [^>]*>\\s*<appender-ref ref=\"CONSOLE_JSON\"/>");
+        assertThat(config).containsPattern("(?s)<springProfile name=\"production\">((?!</springProfile>).)*<appender-ref ref=\"CONSOLE_JSON\"/>");
     }
 }

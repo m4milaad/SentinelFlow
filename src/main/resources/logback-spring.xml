@@ -3,48 +3,45 @@
     <include resource="org/springframework/boot/logging/logback/defaults.xml"/>
     <springProperty name="environment" source="spring.profiles.active" defaultValue="default"/>
     
-    <!-- Console Appender with JSON format -->
-    <appender name="CONSOLE_JSON" class="ch.qos.logback.core.ConsoleAppender">
-        <encoder class="net.logstash.logback.encoder.LoggingEventCompositeJsonEncoder">
-            <providers>
-                <timestamp>
-                    <timeZone>UTC</timeZone>
-                </timestamp>
-                <version/>
-                <logLevel/>
-                <message/>
-                <mdc/>
-                <arguments/>
-                <stackTrace/>
-                <loggerName/>
-                <pattern>
-                    <pattern>
-                        {
-                        "service": "sentinelflow",
-                        "environment": "${environment}"
-                        }
-                    </pattern>
-                </pattern>
-            </providers>
-        </encoder>
-    </appender>
-
-    <!-- Console Appender with readable format for development -->
-    <appender name="CONSOLE_READABLE" class="ch.qos.logback.core.ConsoleAppender">
-        <encoder>
-            <!-- Indents further lines of a message, so that text from a caller cannot pass for a log entry -->
-            <pattern>%d{HH:mm:ss.SSS} [%thread] %-5level [%X{correlationId:-}] %logger{36} - %replace(%msg){'[\r\n]+', '$0    '}%n</pattern>
-        </encoder>
-    </appender>
-
-    <!-- Profile-specific configuration -->
+    <!-- Readable format for development -->
     <springProfile name="!production">
+        <appender name="CONSOLE_READABLE" class="ch.qos.logback.core.ConsoleAppender">
+            <encoder>
+                <!-- Indents further lines of messages and stack traces, so that text from a caller cannot pass for a log entry -->
+                <pattern>%d{HH:mm:ss.SSS} [%thread] %-5level [%X{correlationId:-}] %logger{36} - %replace(%msg%n%ex){'[\r\n]+(?=.)', '$0    '}</pattern>
+            </encoder>
+        </appender>
         <root level="${logging.level.root:-INFO}">
             <appender-ref ref="CONSOLE_READABLE"/>
         </root>
     </springProfile>
 
+    <!-- JSON -->
     <springProfile name="production">
+        <appender name="CONSOLE_JSON" class="ch.qos.logback.core.ConsoleAppender">
+            <encoder class="net.logstash.logback.encoder.LoggingEventCompositeJsonEncoder">
+                <providers>
+                    <timestamp>
+                        <timeZone>UTC</timeZone>
+                    </timestamp>
+                    <version/>
+                    <logLevel/>
+                    <message/>
+                    <mdc/>
+                    <arguments/>
+                    <stackTrace/>
+                    <loggerName/>
+                    <pattern>
+                        <pattern>
+                            {
+                            "service": "sentinelflow",
+                            "environment": "${environment}"
+                            }
+                        </pattern>
+                    </pattern>
+                </providers>
+            </encoder>
+        </appender>
         <root level="${logging.level.root:-INFO}">
             <appender-ref ref="CONSOLE_JSON"/>
         </root>
