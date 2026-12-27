@@ -1,6 +1,7 @@
 import { useFormContext } from "react-hook-form";
 import * as z from "zod";
 import { FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { algorithmName } from "@/lib/format";
@@ -18,6 +19,7 @@ export const limitSchema = z.object({
   capacity: wholeNumber(1_000_000),
   refillRate: wholeNumber(1_000_000),
   algorithm: z.enum(algorithms, { error: "Choose an algorithm" }),
+  testMode: z.boolean({ error: "Must be true or false" }).optional(),
 });
 
 interface NumberFieldProps {
@@ -46,6 +48,32 @@ export const NumberField = ({ name, label, hint }: NumberFieldProps) => {
           </FormControl>
           <FormDescription>{hint}</FormDescription>
           <FormMessage />
+        </FormItem>
+      )}
+    />
+  );
+};
+
+/** Must stand inside a <Form>. */
+export const TestModeField = () => {
+  const { control } = useFormContext();
+  return (
+    <FormField
+      control={control}
+      name="testMode"
+      render={({ field }) => (
+        <FormItem className="flex items-start gap-3 space-y-0">
+          <FormControl>
+            <Checkbox
+              className="mt-0.5"
+              checked={field.value === true}
+              onCheckedChange={(checked) => field.onChange(checked === true)}
+            />
+          </FormControl>
+          <div className="space-y-1">
+            <FormLabel>Only test this limit</FormLabel>
+            <FormDescription>Lets every request through and counts the ones it would have rejected</FormDescription>
+          </div>
         </FormItem>
       )}
     />

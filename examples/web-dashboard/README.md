@@ -7,10 +7,11 @@ A comprehensive, real-time dashboard for monitoring and managing distributed rat
 ## 🚀 Features
 
 - **Dashboard**: requests per second, share of rejected requests, keys over the limit, traffic of the last 5 minutes, busiest keys. Updated every 5 seconds.
-- **Keys**: create, regenerate, disable and delete API keys, also several at once, with a usage chart. Active keys with their limits. Access log with filters and CSV export.
-- **Configuration**: default limit, limits for groups of keys (`user:*`) and for single keys. Look up which limit applies to a key. Templates, and import and export as CSV or JSON.
+- **Keys**: create, regenerate, disable and delete API keys, also several at once, with a usage chart. API keys can be restricted to some rate limit keys. Active keys with their limits. Access log with filters and CSV export.
+- **Configuration**: default limit, limits for groups of keys (`user:*`) and for single keys. Look up which limit applies to a key. Test mode, which refuses nothing. Templates, and import and export as CSV or JSON.
 - **Scheduling**: limits for certain times, and emergency limits that end by themselves.
-- **Adaptive**: what the adaptive rules did to each key, and manual overrides.
+- **Adaptive**: what the adaptive rules did to each key, how your services say they are doing, and manual overrides.
+- **Changes**: who changed what and when.
 - **Load testing**: the server sends itself real requests. Five patterns, timeout, headers, algorithm, stop, saved setups, response times.
 - **Algorithms**: compare the algorithms side by side with the same simulated traffic.
 - **Analytics**: traffic of the last 70 days, custom periods, CSV and JSON export, scheduled reports.
@@ -156,6 +157,8 @@ Configuration Page
 
 ## 🚀 Quick Start
 
+The released JAR and the Docker image contain the dashboard, at `http://localhost:8080`. The steps below are for working on the dashboard itself.
+
 ### Prerequisites
 - **Node.js 22.13+** and npm
 - **Java 25** for backend (required for real data)
@@ -168,7 +171,7 @@ Configuration Page
 
 ```bash
 # From project root
-cd /Users/upp/Development/workspaces/open-source/sentinelflow
+cd sentinelflow
 
 # Start Redis (optional - backend has in-memory fallback)
 docker-compose up -d redis
@@ -212,7 +215,7 @@ Generate some traffic to see live data:
 # In a new terminal, make some rate limit requests
 curl -X POST http://localhost:8080/api/ratelimit/check \
   -H "Content-Type: application/json" \
-  -d '{"key":"test-user-1","tokensRequested":1}'
+  -d '{"key":"test-user-1","tokens":1,"apiKey":"your-api-key"}'
 
 # Repeat several times and watch Dashboard update
 # You should see:

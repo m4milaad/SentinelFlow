@@ -1,5 +1,7 @@
 # Java/Spring Boot Integration
 
+> There is a [ready client](../../clients/README.md) that tells a refusal from an outage. The code below is a template for writing your own.
+
 This example demonstrates how to integrate the SentinelFlow into a Java Spring Boot application.
 
 ## Dependencies

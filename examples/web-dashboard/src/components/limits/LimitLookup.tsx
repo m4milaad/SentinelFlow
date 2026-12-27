@@ -45,6 +45,7 @@ export const LimitLookup = ({ config }: { config: RateLimiterConfig }) => {
               </span>
               {algorithmName(limit.algorithm)}
               {limit.pattern && `, from ${limit.pattern}`}
+              {limit.testMode && ". Only tested, rejects nothing"}
             </>
           ) : (
             "Enter a key to see its limit."

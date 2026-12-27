@@ -30,11 +30,10 @@ A foundational system using statistical analysis and heuristic rules:
    - Basic seasonality detection
    - Simple time-series prediction
 
-2. **SystemMetricsCollector** - Monitors system health
-   - CPU and memory utilization
-   - Response time P95 percentile
-   - Error rate tracking
-   - Redis health monitoring
+2. **HealthReports** - What the protected services say about themselves
+   - CPU, response time P95 and error rate, sent to `POST /api/ratelimit/adaptive/health`
+   - Kept in Redis for one minute, so every instance decides the same
+   - With several instances of a service, the worst one counts
 
 3. **UserBehaviorModeler** - Tracks user behavior
    - Request rate analysis
@@ -51,16 +50,16 @@ A foundational system using statistical analysis and heuristic rules:
 5. **AdaptiveMLModel** - Rule-based decision engine
    - Feature extraction from multiple signals
    - 5 adaptation rules:
-     - System under stress (CPU >80% or P95 >2s) → reduce 30%
+     - Service overloaded (CPU >80%, P95 >2s or errors >5%) → reduce 30%
      - Critical anomaly → reduce 40%
      - High/Medium anomaly → reduce 20%
-     - Low CPU (<30%) + low errors → increase 30%
+     - Service reports room (CPU <30% and errors <0.1%) → increase 30%
      - Moderate load (CPU <50%) → increase 10%
    - Confidence scoring
    - Human-readable reasoning
 
 6. **AdaptiveRateLimitEngine** - Orchestration service
-   - Scheduled evaluation (5-minute intervals)
+   - Scheduled evaluation (5-minute intervals), and within 5 seconds when a service becomes overloaded or recovers
    - Multi-signal aggregation
    - Safety constraints enforcement
    - Manual override capability
@@ -79,6 +78,7 @@ A foundational system using statistical analysis and heuristic rules:
 - **Manual Override**: `POST /api/ratelimit/adaptive/{key}/override`
 - **Remove Override**: `DELETE /api/ratelimit/adaptive/{key}/override`
 - **Configuration**: `GET /api/ratelimit/adaptive/config`
+- **Health reports**: `POST` and `GET /api/ratelimit/adaptive/health`
 
 ### Phase 2: ML-Powered System (Future)
 Advanced capabilities to be added:
@@ -103,8 +103,7 @@ Advanced capabilities to be added:
 
 ### Negative
 - **Complexity**: Additional components to maintain
-- **Memory Usage**: Traffic history stored per key (~100MB baseline)
-- **Processing Overhead**: ~1ms for evaluation, 5-minute evaluations
+- **Memory Usage**: Traffic history stored per key
 - **Learning Period**: Requires 30 days for full historical analysis
 - **Configuration**: More settings to tune
 
@@ -136,11 +135,13 @@ ratelimiter.adaptive.min-data-points=1000
 6. New limits stored and applied
 7. Reasoning logged for observability
 
-### Performance Impact
-- **Rate Limit Check**: +0.1ms (traffic recording)
-- **Evaluation**: <1ms per key
-- **Evaluation Cycle**: ~100ms for all active keys
-- **Memory**: ~100MB baseline + ~1KB per active key
+## Change in 2.0: health comes from the protected service
+Until 2.0 the health was that of SentinelFlow itself. That says nothing about the services it protects: their overload
+went unnoticed, and an idle SentinelFlow raised their limits. Now only the services' own reports count. Without a report,
+limits are never raised, and are lowered only for unusual traffic.
+
+Measuring the services from outside was rejected: SentinelFlow answers before the request is made and never sees how it
+went. Reading their metrics from Prometheus would work, but needs a Prometheus and a query for each service.
 
 ## Alternatives Considered
 

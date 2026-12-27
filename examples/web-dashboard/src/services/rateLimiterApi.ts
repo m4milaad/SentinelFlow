@@ -31,20 +31,25 @@ interface RateLimiterConfig {
   refillRate: number;
   cleanupIntervalMs: number;
   algorithm: string;
-  keyConfigs: Record<string, { capacity: number; refillRate: number; algorithm?: string }>;
-  patternConfigs: Record<string, { capacity: number; refillRate: number; algorithm?: string }>;
+  testMode?: boolean;
+  keyConfigs: Record<string, { capacity: number; refillRate: number; algorithm?: string; testMode?: boolean }>;
+  patternConfigs: Record<string, { capacity: number; refillRate: number; algorithm?: string; testMode?: boolean }>;
 }
 
 interface KeyConfig {
   capacity: number;
   refillRate: number;
   algorithm?: string;
+  /** Counts, but lets every request through */
+  testMode?: boolean;
 }
 
 interface PatternConfig {
   capacity: number;
   refillRate: number;
   algorithm?: string;
+  /** Counts, but lets every request through */
+  testMode?: boolean;
 }
 
 interface ActiveKey {
@@ -64,6 +69,8 @@ interface AdminKeysResponse {
 interface KeyMetric {
   allowedRequests: number;
   deniedRequests: number;
+  /** Let through only because the limit is in test mode. Part of allowedRequests */
+  wouldBlockRequests?: number;
   lastAccessTime: number;
 }
 
@@ -159,7 +166,7 @@ class RateLimiterApiService {
     return this.request<RateLimiterConfig>('/api/ratelimit/config');
   }
 
-  async updateDefaultConfig(config: { capacity: number; refillRate: number; cleanupIntervalMs: number; algorithm: string }): Promise<void> {
+  async updateDefaultConfig(config: { capacity: number; refillRate: number; cleanupIntervalMs: number; algorithm: string; testMode?: boolean }): Promise<void> {
     await this.request('/api/ratelimit/config/default', {
       method: 'POST',
       body: JSON.stringify(config),
@@ -204,8 +211,8 @@ class RateLimiterApiService {
     return this.request('/admin/api-keys');
   }
 
-  async createApiKey(name: string, expiresAt: string | null): Promise<NewApiKey> {
-    return this.request('/admin/api-keys', { method: 'POST', body: JSON.stringify({ name, expiresAt }) });
+  async createApiKey(name: string, expiresAt: string | null, patterns: string[]): Promise<NewApiKey> {
+    return this.request('/admin/api-keys', { method: 'POST', body: JSON.stringify({ name, expiresAt, patterns }) });
   }
 
   async regenerateApiKey(id: string): Promise<NewApiKey> {
@@ -214,6 +221,10 @@ class RateLimiterApiService {
 
   async setApiKeyEnabled(id: string, enabled: boolean): Promise<void> {
     await this.request(`/admin/api-keys/${id}`, { method: 'PATCH', body: JSON.stringify({ enabled }) });
+  }
+
+  async setApiKeyPatterns(id: string, patterns: string[]): Promise<void> {
+    await this.request(`/admin/api-keys/${id}`, { method: 'PATCH', body: JSON.stringify({ patterns }) });
   }
 
   async deleteApiKey(id: string): Promise<void> {
@@ -227,6 +238,10 @@ class RateLimiterApiService {
   async getAccessLog(filter: { apiKeyId?: string; key?: string; status?: string; limit?: string }): Promise<AccessLogEntry[]> {
     const used = Object.entries(filter).filter(([, value]) => value);
     return this.request(`/admin/access-log?${new URLSearchParams(used)}`);
+  }
+
+  async getChanges(): Promise<Change[]> {
+    return this.request('/admin/changes?limit=500');
   }
 
   // ============ LOAD TESTING ============
@@ -352,6 +367,10 @@ class RateLimiterApiService {
     return this.request<AdaptiveConfig>('/api/ratelimit/adaptive/config');
   }
 
+  async getHealthReports(): Promise<HealthReport[]> {
+    return this.request('/api/ratelimit/adaptive/health');
+  }
+
   async setAdaptiveOverride(key: string, override: AdaptiveOverrideRequest): Promise<void> {
     await this.request(`/api/ratelimit/adaptive/${encodeURIComponent(key)}/override`, {
       method: 'POST',
@@ -365,14 +384,16 @@ class RateLimiterApiService {
     });
   }
 
-  // Get adaptive status for all active keys
+  // Active keys, and overrides of keys without traffic, which could not be found and removed otherwise
   async getAdaptiveStatusForAllKeys(): Promise<AdaptiveStatus[]> {
     try {
       // First get active keys, then fetch adaptive status for each
-      const keysData = await this.getActiveKeys();
-      const statusPromises = keysData.keys.map(key => 
-        this.getAdaptiveStatus(key.key).catch(() => null)
-      );
+      const [active, overridden] = await Promise.all([
+        this.getActiveKeys(),
+        this.request<string[]>('/api/ratelimit/adaptive/overrides'),
+      ]);
+      const keys = new Set([...active.keys.map(({ key }) => key), ...overridden]);
+      const statusPromises = [...keys].map(key => this.getAdaptiveStatus(key).catch(() => null));
       const results = await Promise.all(statusPromises);
       return results.filter((status): status is AdaptiveStatus => status !== null);
     } catch {
@@ -391,6 +412,7 @@ import type {
 import type {
   AccessLogEntry,
   ApiKey,
+  Change,
   LoadTestSettings,
   LoadTestSetup,
   LoadTestState,
@@ -407,6 +429,7 @@ import type {
   AdaptiveStatus,
   AdaptiveConfig,
   AdaptiveOverrideRequest,
+  HealthReport,
 } from '@/types/adaptive';
 
 export const rateLimiterApi = new RateLimiterApiService();

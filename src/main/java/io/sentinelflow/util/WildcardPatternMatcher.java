@@ -51,13 +51,14 @@ public final class WildcardPatternMatcher {
         int starTextIndex = 0;
 
         while (textIndex < text.length()) {
-            if (patternIndex < pattern.length()
-                    && pattern.charAt(patternIndex) == text.charAt(textIndex)) {
-                textIndex++;
-                patternIndex++;
-            } else if (patternIndex < pattern.length() && pattern.charAt(patternIndex) == '*') {
+            // The wildcard first, or a '*' in the text would use it up as an ordinary character
+            if (patternIndex < pattern.length() && pattern.charAt(patternIndex) == '*') {
                 starPatternIndex = patternIndex;
                 starTextIndex = textIndex;
+                patternIndex++;
+            } else if (patternIndex < pattern.length()
+                    && pattern.charAt(patternIndex) == text.charAt(textIndex)) {
+                textIndex++;
                 patternIndex++;
             } else if (starPatternIndex != -1) {
                 patternIndex = starPatternIndex + 1;

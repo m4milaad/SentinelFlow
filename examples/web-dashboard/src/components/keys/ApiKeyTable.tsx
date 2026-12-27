@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { BarChart3, Ban, CircleCheck, Download, MoreHorizontal, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { BarChart3, Ban, CircleCheck, Download, MoreHorizontal, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { SearchInput } from "@/components/SearchInput";
@@ -14,7 +14,7 @@ import { useApp } from "@/contexts/AppContext";
 import { downloadCsv } from "@/lib/csv";
 import { rateLimiterApi } from "@/services/rateLimiterApi";
 import type { ApiKey, NewApiKey } from "@/types/management";
-import { CreateApiKeyDialog, SecretDialog, UsageDialog } from "./ApiKeyDialogs";
+import { CreateApiKeyDialog, PatternsDialog, SecretDialog, UsageDialog } from "./ApiKeyDialogs";
 
 const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { dateStyle: "medium" });
 
@@ -33,6 +33,7 @@ export const ApiKeyTable = () => {
   const [creating, setCreating] = useState(false);
   const [created, setCreated] = useState<NewApiKey | null>(null);
   const [usageOf, setUsageOf] = useState<ApiKey | null>(null);
+  const [scoping, setScoping] = useState<ApiKey | null>(null);
   const [regenerating, setRegenerating] = useState<ApiKey | null>(null);
   const [deleting, setDeleting] = useState<ApiKey[] | null>(null);
 
@@ -187,6 +188,9 @@ export const ApiKeyTable = () => {
                       <span className="block text-sm text-muted-foreground">
                         {key.managed ? key.hint : "Set on the server, change it there"}
                       </span>
+                      {key.patterns?.length > 0 && (
+                        <span className="block break-all text-sm text-muted-foreground">Only {key.patterns.join(", ")}</span>
+                      )}
                     </TableCell>
                     <TableCell>
                       <Badge variant={status === "Active" ? "secondary" : "outline"}>{status}</Badge>
@@ -226,6 +230,10 @@ export const ApiKeyTable = () => {
                                 {key.enabled ? <Ban aria-hidden="true" /> : <CircleCheck aria-hidden="true" />}
                                 {key.enabled ? "Disable" : "Enable"}
                               </DropdownMenuItem>
+                              <DropdownMenuItem onSelect={() => setScoping(key)}>
+                                <Pencil aria-hidden="true" />
+                                Change its keys
+                              </DropdownMenuItem>
                               <DropdownMenuItem onSelect={() => setRegenerating(key)}>
                                 <RefreshCw aria-hidden="true" />
                                 Regenerate
@@ -259,6 +267,16 @@ export const ApiKeyTable = () => {
       )}
       {created && <SecretDialog apiKey={created} onClose={() => setCreated(null)} />}
       {usageOf && <UsageDialog apiKey={usageOf} onClose={() => setUsageOf(null)} />}
+      {scoping && (
+        <PatternsDialog
+          apiKey={scoping}
+          onClose={() => setScoping(null)}
+          onSaved={() => {
+            setScoping(null);
+            void load();
+          }}
+        />
+      )}
       {regenerating && (
         <ConfirmDialog
           title={`Regenerate ${regenerating.name}?`}

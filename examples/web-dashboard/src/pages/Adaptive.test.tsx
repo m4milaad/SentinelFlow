@@ -13,10 +13,12 @@ const status = (key: string, mode: string) => ({
 
 it("lists changed keys first, sets an override and removes one", async () => {
   const { user, sent } = await openPage("/adaptive", "Adaptive limits", {
-    "GET /admin/keys": { keys: [{ key: "plain" }, { key: "z-fixed" }] },
+    "GET /admin/keys": { keys: [{ key: "plain" }] },
     [`GET ${API}/config`]: {
-      enabled: false, evaluationIntervalMs: 300_000, minConfidenceThreshold: 0.7, maxAdjustmentFactor: 2, minCapacity: 10, maxCapacity: 900,
+      enabled: true, evaluationIntervalMs: 300_000, minConfidenceThreshold: 0.7, maxAdjustmentFactor: 2, minCapacity: 10, maxCapacity: 900,
     },
+    [`GET ${API}/health`]: [{ keys: "shop:*", instance: "a", cpuUtilization: 0.91, errorRate: null, responseTimeP95Ms: 12.4, reportedAt: "2026-01-01T00:00:00Z" }],
+    [`GET ${API}/overrides`]: ["z-fixed"],
     [`GET ${API}/plain/status`]: status("plain", "STATIC"),
     [`GET ${API}/z-fixed/status`]: status("z-fixed", "OVERRIDE"),
     [`POST ${API}/plain/override`]: noContent,
@@ -24,6 +26,8 @@ it("lists changed keys first, sets an override and removes one", async () => {
   });
   await screen.findByText("z-fixed");
   expect(screen.getAllByText(/^Why /).map((cell) => cell.textContent)).toEqual(["Why z-fixed", "Why plain"]);
+
+  expect(screen.getByRole("row", { name: "shop:* a 91% Unknown 12 ms" })).toBeTruthy();
 
   await user.click(screen.getByRole("button", { name: "Override" }));
   const capacity = screen.getByLabelText<HTMLInputElement>("Capacity");

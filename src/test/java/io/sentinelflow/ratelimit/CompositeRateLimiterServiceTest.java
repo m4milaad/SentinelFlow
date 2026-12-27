@@ -31,7 +31,7 @@ class CompositeRateLimiterServiceTest {
     @Test
     @DisplayName("Should fall back to regular rate limiting when no composite config provided")
     void shouldFallBackToRegularRateLimitingWhenNoCompositeConfig() {
-        when(rateLimiterService.isAllowed("test-key", 1)).thenReturn(true);
+        when(rateLimiterService.check("test-key", 1)).thenReturn(new LimitResult(true, 10, 9, 0, 500));
         
         CompositeRateLimitResponse response = compositeService.checkCompositeRateLimit("test-key", 1, null);
         
@@ -39,7 +39,7 @@ class CompositeRateLimiterServiceTest {
         assertEquals("test-key", response.getKey());
         assertEquals(1, response.getTokensRequested());
         assertNull(response.getLimitingComponent());
-        verify(rateLimiterService).isAllowed("test-key", 1);
+        verify(rateLimiterService).check("test-key", 1);
     }
     
     @Test

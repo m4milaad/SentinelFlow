@@ -20,6 +20,7 @@ public class AdminLimitRequest {
     private Long cleanupIntervalMs;
     
     private RateLimitAlgorithm algorithm;
+    private boolean testMode;
 
     public AdminLimitRequest() {}
 
@@ -52,6 +53,14 @@ public class AdminLimitRequest {
 
     public void setCleanupIntervalMs(Long cleanupIntervalMs) {
         this.cleanupIntervalMs = cleanupIntervalMs;
+    }
+
+    public boolean isTestMode() {
+        return testMode;
+    }
+
+    public void setTestMode(boolean testMode) {
+        this.testMode = testMode;
     }
 
     public RateLimitAlgorithm getAlgorithm() {

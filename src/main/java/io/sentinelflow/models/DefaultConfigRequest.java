@@ -11,6 +11,7 @@ public class DefaultConfigRequest {
     @Min(1000)
     private Long cleanupIntervalMs;
     private RateLimitAlgorithm algorithm;
+    private Boolean testMode;
 
     public DefaultConfigRequest() {}
 
@@ -42,6 +43,14 @@ public class DefaultConfigRequest {
 
     public void setAlgorithm(RateLimitAlgorithm algorithm) {
         this.algorithm = algorithm;
+    }
+
+    public Boolean getTestMode() {
+        return testMode;
+    }
+
+    public void setTestMode(Boolean testMode) {
+        this.testMode = testMode;
     }
 
     public Long getCleanupIntervalMs() {

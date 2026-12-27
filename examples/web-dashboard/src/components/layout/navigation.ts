@@ -4,6 +4,7 @@ import {
   CalendarClock,
   FlaskConical,
   Gauge,
+  History,
   KeyRound,
   LayoutGrid,
   SlidersHorizontal,
@@ -25,6 +26,7 @@ export const navGroups: { title: string; items: NavItem[] }[] = [
       { title: "Dashboard", url: "/", icon: LayoutGrid, keywords: ["home", "traffic"] },
       { title: "Keys", url: "/api-keys", icon: KeyRound, keywords: ["api keys", "users"] },
       { title: "Analytics", url: "/analytics", icon: BarChart3, keywords: ["reports", "alerts"] },
+      { title: "Changes", url: "/changes", icon: History, keywords: ["audit", "history", "who"] },
     ],
   },
   {

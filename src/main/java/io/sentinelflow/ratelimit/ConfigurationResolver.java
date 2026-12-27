@@ -110,7 +110,7 @@ public class ConfigurationResolver {
             ? keyConfig.getAlgorithm() 
             : configuration.getAlgorithm();
             
-        return new RateLimitConfig(capacity, refillRate, cleanupInterval, algorithm);
+        return new RateLimitConfig(capacity, refillRate, cleanupInterval, algorithm, keyConfig.isTestMode());
     }
     
     /**

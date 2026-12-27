@@ -1,6 +1,7 @@
 package io.sentinelflow.controller;
 
 import tools.jackson.databind.ObjectMapper;
+import io.sentinelflow.ratelimit.LimitResult;
 import io.sentinelflow.models.RateLimitRequest;
 import io.sentinelflow.security.ApiKeyService;
 import io.sentinelflow.security.IpAddressExtractor;
@@ -135,7 +136,7 @@ public class RateLimitControllerTest {
         when(ipAddressExtractor.getClientIpAddress(any())).thenReturn("127.0.0.1");
         when(ipSecurityService.isIpAllowed("127.0.0.1")).thenReturn(true);
         when(apiKeyService.isValidApiKey(null)).thenReturn(true);
-        when(rateLimiterService.isAllowed("user1", 5)).thenReturn(true);
+        when(rateLimiterService.check("user1", 5)).thenReturn(new LimitResult(true, 10, 9, 0, 500));
         
         RateLimitRequest request = new RateLimitRequest("user1", 5);
         
@@ -155,7 +156,7 @@ public class RateLimitControllerTest {
         when(ipAddressExtractor.getClientIpAddress(any())).thenReturn("127.0.0.1");
         when(ipSecurityService.isIpAllowed("127.0.0.1")).thenReturn(true);
         when(apiKeyService.isValidApiKey("valid-api-key")).thenReturn(true);
-        when(rateLimiterService.isAllowed("user1", 5)).thenReturn(true);
+        when(rateLimiterService.check("user1", 5)).thenReturn(new LimitResult(true, 10, 9, 0, 500));
         
         RateLimitRequest request = new RateLimitRequest("user1", 5, "valid-api-key");
         
@@ -209,7 +210,7 @@ public class RateLimitControllerTest {
         when(ipAddressExtractor.getClientIpAddress(any())).thenReturn("127.0.0.1");
         when(ipSecurityService.isIpAllowed("127.0.0.1")).thenReturn(true);
         when(apiKeyService.isValidApiKey(null)).thenReturn(true);
-        when(rateLimiterService.isAllowed("user2", 1)).thenReturn(false);
+        when(rateLimiterService.check("user2", 1)).thenReturn(new LimitResult(false, 10, 0, 500, 5000));
         
         RateLimitRequest request = new RateLimitRequest("user2", 1);
         
@@ -248,7 +249,7 @@ public class RateLimitControllerTest {
         when(ipAddressExtractor.getClientIpAddress(any())).thenReturn("127.0.0.1");
         when(ipSecurityService.isIpAllowed("127.0.0.1")).thenReturn(true);
         when(apiKeyService.isValidApiKey(null)).thenReturn(true);
-        when(rateLimiterService.isAllowed("user7", 1)).thenReturn(true);
+        when(rateLimiterService.check("user7", 1)).thenReturn(new LimitResult(true, 10, 9, 0, 500));
         
         // Test that tokens defaults to 1 when not specified
         String requestJson = "{\"key\":\"user7\"}";

@@ -45,6 +45,11 @@ public class RateLimiterMetricsBinder implements MeterBinder {
             .description("Total number of denied/rate-limited requests")
             .register(registry);
 
+        FunctionCounter.builder("sentinel_requests_would_block_total", metricsService,
+                ms -> ms.getMetrics().getTotalWouldBlockRequests())
+            .description("Requests over a limit in test mode, which were allowed")
+            .register(registry);
+
         // Gauge: Redis connectivity
         Gauge.builder("sentinel_redis_connected", metricsService,
                 ms -> ms.isRedisConnected() ? 1.0 : 0.0)

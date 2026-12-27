@@ -10,6 +10,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataAccessException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.util.HtmlUtils;
@@ -63,6 +64,8 @@ public class GeographicRateLimitController {
         try {
             geographicConfigResolver.addGeographicRule(rule);
             return ResponseEntity.ok("Geographic rule added successfully: " + HtmlUtils.htmlEscape(String.valueOf(rule.getName())));
+        } catch (DataAccessException e) {
+            throw e; // Redis cannot be reached, the rule is fine
         } catch (Exception e) {
             logger.error("Failed to add geographic rule", e);
             return ResponseEntity.badRequest().body("Failed to add rule");

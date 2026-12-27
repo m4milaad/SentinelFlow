@@ -9,8 +9,6 @@ import org.springframework.stereotype.Service;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentMap;
 
 /**
  * Geographic-aware configuration resolver that extends the standard ConfigurationResolver.
@@ -26,9 +24,6 @@ public class GeographicAwareConfigurationResolver extends ConfigurationResolver 
     // Thread-local storage for geographic context during rate limiting
     private static final ThreadLocal<GeoLocation> GEOGRAPHIC_CONTEXT = new ThreadLocal<>();
     
-    // Cache for geographic-aware configurations
-    private final ConcurrentMap<String, RateLimitConfig> geoConfigCache = new ConcurrentHashMap<>();
-
     @Autowired
     public GeographicAwareConfigurationResolver(RateLimiterConfiguration configuration,
                                               GeographicConfigurationResolver geographicConfigResolver) {
@@ -68,22 +63,10 @@ public class GeographicAwareConfigurationResolver extends ConfigurationResolver 
         
         if (geoLocation != null) {
             // Try geographic configuration first
-            String cacheKey = createGeoCacheKey(key, geoLocation);
-            RateLimitConfig cached = geoConfigCache.get(cacheKey);
-            
-            if (cached != null) {
-                logger.debug("Geographic configuration found in cache for key: {} location: {}", 
-                           key, geoLocation.getCountryCode());
-                return cached;
-            }
-            
             RateLimitConfig geographicConfig = geographicConfigResolver.resolveGeographicConfig(key, geoLocation);
             if (geographicConfig != null) {
                 logger.debug("Using geographic configuration for key: {} location: {} rule: {}", 
                            key, geoLocation.getCountryCode(), geographicConfig);
-                
-                // Cache the geographic configuration
-                cacheGeoConfig(cacheKey, geographicConfig);
                 return geographicConfig;
             }
         }
@@ -101,16 +84,8 @@ public class GeographicAwareConfigurationResolver extends ConfigurationResolver 
             return super.resolveConfig(key);
         }
         
-        String cacheKey = createGeoCacheKey(key, geoLocation);
-        RateLimitConfig cached = geoConfigCache.get(cacheKey);
-        
-        if (cached != null) {
-            return cached;
-        }
-        
         RateLimitConfig geographicConfig = geographicConfigResolver.resolveGeographicConfig(key, geoLocation);
         if (geographicConfig != null) {
-            cacheGeoConfig(cacheKey, geographicConfig);
             return geographicConfig;
         }
         
@@ -123,25 +98,8 @@ public class GeographicAwareConfigurationResolver extends ConfigurationResolver 
     @Override
     public void clearCache() {
         super.clearCache();
-        geoConfigCache.clear();
+        geographicConfigResolver.clearCache();
         logger.debug("Geographic configuration cache cleared");
-    }
-
-    /**
-     * Create a cache key for geographic configurations.
-     */
-    private void cacheGeoConfig(String cacheKey, RateLimitConfig config) {
-        if (geoConfigCache.size() < 10_000) {
-            geoConfigCache.put(cacheKey, config);
-        }
-    }
-
-    private String createGeoCacheKey(String key, GeoLocation geoLocation) {
-        return String.format("geo:%s:%s:%s:%s", 
-                key, 
-                geoLocation.getCountryCode(),
-                geoLocation.getRegion(),
-                geoLocation.getComplianceZone());
     }
 
     /**
@@ -150,7 +108,7 @@ public class GeographicAwareConfigurationResolver extends ConfigurationResolver 
     public java.util.Map<String, Object> getExtendedCacheStats() {
         return java.util.Map.of(
             "standardCacheSize", getCacheSize(),
-            "geographicCacheSize", geoConfigCache.size()
+            "geographicCacheSize", geographicConfigResolver.getCacheStats().getOrDefault("cacheSize", 0)
         );
     }
 }

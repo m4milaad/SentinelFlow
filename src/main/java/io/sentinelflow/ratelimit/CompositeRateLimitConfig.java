@@ -49,6 +49,7 @@ public class CompositeRateLimitConfig {
         private final double weight;
         private final int priority;
         private final String keyPattern; // For hierarchical limiting
+        private final String key;
         
         public LimitDefinition() {
             this.name = null;
@@ -59,12 +60,18 @@ public class CompositeRateLimitConfig {
             this.weight = 1.0;
             this.priority = 0;
             this.keyPattern = null;
+            this.key = null;
         }
         
         public LimitDefinition(String name, RateLimitAlgorithm algorithm, int capacity, int refillRate) {
             this(name, algorithm, null, capacity, refillRate, 1.0, 0, null);
         }
         
+        public LimitDefinition(String name, RateLimitAlgorithm algorithm, String scope, int capacity, int refillRate,
+                               double weight, int priority, String keyPattern) {
+            this(name, algorithm, scope, capacity, refillRate, weight, priority, keyPattern, null);
+        }
+
         @JsonCreator
         public LimitDefinition(@JsonProperty("name") String name, 
                               @JsonProperty("algorithm") RateLimitAlgorithm algorithm, 
@@ -73,7 +80,8 @@ public class CompositeRateLimitConfig {
                               @JsonProperty("refillRate") int refillRate, 
                               @JsonProperty("weight") double weight, 
                               @JsonProperty("priority") int priority, 
-                              @JsonProperty("keyPattern") String keyPattern) {
+                              @JsonProperty("keyPattern") String keyPattern,
+                              @JsonProperty("key") String key) {
             this.name = name;
             this.algorithm = algorithm != null ? algorithm : RateLimitAlgorithm.TOKEN_BUCKET;
             this.scope = scope;
@@ -82,6 +90,7 @@ public class CompositeRateLimitConfig {
             this.weight = weight > 0 ? weight : 1.0;
             this.priority = priority;
             this.keyPattern = keyPattern;
+            this.key = key == null || key.isBlank() ? null : key;
         }
         
         // Getters
@@ -93,6 +102,8 @@ public class CompositeRateLimitConfig {
         public double getWeight() { return weight; }
         public int getPriority() { return priority; }
         public String getKeyPattern() { return keyPattern; }
+        /** What this limit counts, such as "org:acme". Requests that name the same key share it. Null = the request's key. */
+        public String getKey() { return key; }
         
         @Override
         public String toString() {

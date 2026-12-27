@@ -6,6 +6,9 @@ import io.sentinelflow.models.ComplianceZone;
 import io.sentinelflow.ratelimit.RateLimitConfig;
 import io.sentinelflow.ratelimit.RateLimitAlgorithm;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.ObjectMapper;
+import io.sentinelflow.storage.InMemorySharedStore;
+import io.sentinelflow.storage.SharedStore;
 import org.junit.jupiter.api.BeforeEach;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -238,6 +241,27 @@ class GeographicConfigurationResolverTest {
         // Cache should be empty
         var stats = resolver.getCacheStats();
         assertEquals(0, stats.get("cacheSize"));
+    }
+
+    @Test
+    void rulesReachOtherInstancesAndSurviveARestart() {
+        SharedStore store = new InMemorySharedStore();
+        GeographicConfigurationResolver first = new GeographicConfigurationResolver(store, new ObjectMapper());
+        GeographicConfigurationResolver second = new GeographicConfigurationResolver(store, new ObjectMapper());
+        GeoLocation germany = GeoLocation.builder().countryCode("DE").complianceZone(ComplianceZone.GDPR).build();
+        assertNull(second.resolveGeographicConfig("any", germany));
+        GeographicRateLimitConfig rule = new GeographicRateLimitConfig("gdpr", "*", null, ComplianceZone.GDPR,
+            new RateLimitConfig(10, 1, 60000, RateLimitAlgorithm.FIXED_WINDOW), 1);
+        first.addGeographicRule(rule);
+
+        second.reload();
+        assertEquals(java.util.List.of(rule), second.getAllGeographicRules());
+        assertEquals(RateLimitAlgorithm.FIXED_WINDOW,
+            second.resolveGeographicConfig("any", germany).getAlgorithm());
+
+        second.removeGeographicRule(rule.getId());
+        first.reload();
+        assertNull(first.resolveGeographicConfig("any", germany));
     }
 
     @Test

@@ -24,6 +24,7 @@ public class MetricsService {
     private final Map<String, KeyMetricsData> keyMetrics = new ConcurrentHashMap<>();
     private final AtomicLong totalAllowedRequests = new AtomicLong(0);
     private final AtomicLong totalDeniedRequests = new AtomicLong(0);
+    private final AtomicLong totalWouldBlockRequests = new AtomicLong(0);
     private final AtomicLong totalBucketCreations = new AtomicLong(0);
     private final AtomicLong totalBucketCleanups = new AtomicLong(0);
     private final AtomicLong totalProcessingTimeMs = new AtomicLong(0);
@@ -34,6 +35,7 @@ public class MetricsService {
     private static final class KeyMetricsData {
         final AtomicLong allowedRequests = new AtomicLong(0);
         final AtomicLong deniedRequests = new AtomicLong(0);
+        final AtomicLong wouldBlockRequests = new AtomicLong(0);
         final AtomicLong bucketCreations = new AtomicLong(0);
         final AtomicLong totalProcessingTime = new AtomicLong(0);
         volatile long lastAccessTime = System.currentTimeMillis();
@@ -121,8 +123,16 @@ public class MetricsService {
         data.updateAccessTime();
         totalDeniedRequests.incrementAndGet();
         
-        logger.info("Recorded denied request for key={}, total_denied={}, denied_ratio={}%", 
-                key, totalDeniedRequests.get(), calculateDeniedRatio());
+        if (logger.isDebugEnabled()) {
+            logger.debug("Recorded denied request for key={}, total_denied={}, denied_ratio={}%",
+                    key, totalDeniedRequests.get(), calculateDeniedRatio());
+        }
+    }
+
+    /** A request over a limit in test mode. It passed, so it is recorded as allowed as well. */
+    public void recordWouldBlock(String key) {
+        keyMetrics.computeIfAbsent(key, k -> new KeyMetricsData()).wouldBlockRequests.incrementAndGet();
+        totalWouldBlockRequests.incrementAndGet();
     }
 
     public void recordBucketCreation(String key) {
@@ -131,7 +141,7 @@ public class MetricsService {
         data.updateAccessTime();
         totalBucketCreations.incrementAndGet();
         
-        logger.info("New bucket created for key={}, total_buckets_created={}", 
+        logger.debug("New bucket created for key={}, total_buckets_created={}", 
                 key, totalBucketCreations.get());
     }
 
@@ -174,7 +184,8 @@ public class MetricsService {
             metrics.put(key, new MetricsResponse.KeyMetrics(
                 data.allowedRequests.get(),
                 data.deniedRequests.get(),
-                data.lastAccessTime
+                data.lastAccessTime,
+                data.wouldBlockRequests.get()
             ));
         });
 
@@ -182,7 +193,8 @@ public class MetricsService {
             metrics,
             redisConnected,
             totalAllowedRequests.get(),
-            totalDeniedRequests.get()
+            totalDeniedRequests.get(),
+            totalWouldBlockRequests.get()
         );
     }
 
@@ -190,5 +202,6 @@ public class MetricsService {
         keyMetrics.clear();
         totalAllowedRequests.set(0);
         totalDeniedRequests.set(0);
+        totalWouldBlockRequests.set(0);
     }
 }

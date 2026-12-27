@@ -3,6 +3,7 @@ package io.sentinelflow.geo;
 import io.sentinelflow.models.GeoLocation;
 import io.sentinelflow.models.GeographicRateLimitResponse;
 import io.sentinelflow.models.RateLimitRequest;
+import io.sentinelflow.ratelimit.LimitResult;
 import io.sentinelflow.ratelimit.RateLimitConfig;
 import io.sentinelflow.ratelimit.RateLimiterService;
 import io.sentinelflow.ratelimit.ConfigurationResolver;
@@ -75,16 +76,16 @@ public class GeographicRateLimitService {
             // 3. Apply geographic rate limiting using geographic-aware key
             String geographicKey = createGeographicKey(key, geoLocation);
             
-            boolean allowed = rateLimiterService.isAllowed(geographicKey, tokens, geographicConfig);
+            LimitResult result = rateLimiterService.check(geographicKey, tokens, geographicConfig);
             String appliedRule = String.format("geo:%s:%s",
                                              geoLocation.getCountryCode(),
                                              geoLocation.getComplianceZone());
 
             long processingTime = System.currentTimeMillis() - startTime;
             logger.debug("Geographic rate limiting completed in {}ms for key: {} location: {} allowed: {}",
-                        processingTime, key, geoLocation.getCountryCode(), allowed);
+                        processingTime, key, geoLocation.getCountryCode(), result.allowed());
 
-            return new GeographicRateLimitResponse(key, tokens, allowed, geoLocation, appliedRule, geographicConfig);
+            return new GeographicRateLimitResponse(key, tokens, result, geoLocation, appliedRule, geographicConfig, null);
         } catch (Exception e) {
             logger.error("Error in geographic rate limiting for key: {} IP: {}", key, sourceIP, e);
             // Fallback to standard rate limiting on error
@@ -128,9 +129,9 @@ public class GeographicRateLimitService {
                                                              GeoLocation geoLocation, String fallbackReason) {
         // Use standard configuration resolver
         RateLimitConfig standardConfig = standardConfigResolver.resolveConfig(key);
-        boolean allowed = rateLimiterService.isAllowed(key, tokens);
+        LimitResult result = rateLimiterService.check(key, tokens);
         
-        return new GeographicRateLimitResponse(key, tokens, allowed, geoLocation, 
+        return new GeographicRateLimitResponse(key, tokens, result, geoLocation,
                                              "standard", standardConfig, fallbackReason);
     }
 

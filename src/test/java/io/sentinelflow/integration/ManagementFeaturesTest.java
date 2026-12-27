@@ -106,6 +106,84 @@ class ManagementFeaturesTest {
     }
 
     @Test
+    void anApiKeyOnlyWorksForItsOwnRateLimitKeys() throws Exception {
+        String created = ok(HttpMethod.POST, "/admin/api-keys", "{\"name\":\"Shop\",\"patterns\":[\"shop:*\"]}");
+        String id = JsonPath.read(created, "$.id");
+        String secret = JsonPath.read(created, "$.secret");
+
+        assertEquals(200, check("shop:1", secret));
+        assertEquals(403, check("bank:1", secret));
+        String composite = """
+            {"key":"shop:1","apiKey":"%s","compositeConfig":{"combinationLogic":"ALL_MUST_PASS","limits":[
+             {"name":"a","algorithm":"TOKEN_BUCKET","capacity":5,"refillRate":1,"key":"%s"}]}}""";
+        assertEquals(403, post("/api/ratelimit/check", composite.formatted(secret, "bank:all")).getStatus());
+        assertEquals(200, post("/api/ratelimit/check", composite.formatted(secret, "shop:all")).getStatus());
+
+        ok(HttpMethod.POST, "/admin/api-keys/" + id + "/regenerate", null);
+        ok(HttpMethod.PATCH, "/admin/api-keys/" + id, "{\"enabled\":true}");
+        assertEquals(List.of(List.of("shop:*")),
+            JsonPath.read(ok(HttpMethod.GET, "/admin/api-keys", null), "$[?(@.id == '" + id + "')].patterns"));
+        assertEquals(400, call(HttpMethod.PATCH, "/admin/api-keys/" + id, "{}", AdminRole.OPERATOR).getStatus());
+    }
+
+    @Test
+    void theGatewayCheckAnswersWithHeadersOnly() throws Exception {
+        String secret = JsonPath.read(ok(HttpMethod.POST, "/admin/api-keys", "{\"name\":\"Gateway\"}"), "$.secret");
+        ok(HttpMethod.PUT, "/admin/limits/gw", "{\"capacity\":1,\"refillRate\":1,\"algorithm\":\"TOKEN_BUCKET\"}");
+
+        // The caller's own token for the service behind the gateway must not matter
+        MockHttpServletResponse first = gateway(HttpMethod.GET, "gw", secret, "");
+        assertEquals(200, first.getStatus());
+        assertEquals("0", first.getHeader("X-RateLimit-Remaining"));
+        assertEquals("", first.getContentAsString());
+        MockHttpServletResponse second = gateway(HttpMethod.POST, "gw", secret, "");
+        assertEquals(429, second.getStatus());
+        assertEquals("true", second.getHeader("X-RateLimit-Exceeded"));
+        assertEquals("1", second.getHeader("Retry-After"));
+        assertEquals(403, gateway(HttpMethod.GET, "gw", secret, "?limited=403").getStatus());
+        assertEquals(401, gateway(HttpMethod.GET, "gw", "wrong", "").getStatus());
+        assertEquals(400, gateway(HttpMethod.GET, " ", secret, "").getStatus());
+        assertEquals(400, gateway(HttpMethod.GET, "gw", secret, "?limited=200").getStatus());
+    }
+
+    private MockHttpServletResponse gateway(HttpMethod method, String key, String apiKey, String query) throws Exception {
+        return mockMvc.perform(request(method, "/api/ratelimit/gateway" + query).header("X-RateLimit-Key", key)
+            .header("X-Api-Key", apiKey).header("Authorization", "Bearer for-the-shop")).andReturn().getResponse();
+    }
+
+    private MockHttpServletResponse post(String path, String body) throws Exception {
+        return mockMvc.perform(request(HttpMethod.POST, path).contentType(MediaType.APPLICATION_JSON).content(body))
+            .andReturn().getResponse();
+    }
+
+    @Test
+    void changesAreRecordedWithTheirUserAndWithoutSecrets() throws Exception {
+        ok(HttpMethod.PUT, "/admin/limits/audited:1", "{\"capacity\":7,\"refillRate\":3}");
+        call(HttpMethod.PUT, "/admin/limits/audited:1", "{\"capacity\":9,\"refillRate\":3}", AdminRole.VIEWER);
+        call(HttpMethod.PUT, "/admin/limits/audited:1", "{\"capacity\":-1}", AdminRole.OPERATOR);
+        ok(HttpMethod.GET, "/admin/limits/audited:1", null);
+
+        String changes = call(HttpMethod.GET, "/admin/changes?path=audited:1&user=someone", null, AdminRole.VIEWER)
+            .getContentAsString();
+        assertEquals(List.of(7), JsonPath.read(changes, "$[*].sent.capacity"));
+        assertEquals(List.of("PUT"), JsonPath.read(changes, "$[*].method"));
+
+        ok(HttpMethod.POST, "/api/load-tests/setups",
+            "{\"name\":\"audited\",\"settings\":" + SETTINGS.formatted("s", 1, 1, "STEADY", "null") + "}");
+        String setup = ok(HttpMethod.GET, "/admin/changes?path=/setups", null);
+        assertTrue(setup.contains("(hidden)") && !setup.contains("X-Demo"), setup);
+    }
+
+    @Test
+    void healthReportsNeedAnApiKeyOrAnOperator() throws Exception {
+        String report = "{\"keys\":\"shop:*\",\"cpuUtilization\":0.5}";
+        assertEquals(401, post("/api/ratelimit/adaptive/health", report).getStatus());
+        assertEquals(401, call(HttpMethod.POST, "/api/ratelimit/adaptive/health", report, AdminRole.VIEWER).getStatus());
+        // Adaptive limits are turned off in this test
+        assertEquals(409, call(HttpMethod.POST, "/api/ratelimit/adaptive/health", report, AdminRole.SUPER_ADMIN).getStatus());
+    }
+
+    @Test
     void loadTestSendsAllRequestsAndStaysOutOfTheHistory() throws Exception {
         ok(HttpMethod.POST, "/api/load-tests", SETTINGS.formatted("lt-steady", 100, 2, "STEADY", "\"FIXED_WINDOW\""));
         assertEquals(409, call(HttpMethod.POST, "/api/load-tests",

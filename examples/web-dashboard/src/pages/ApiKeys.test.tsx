@@ -5,7 +5,7 @@ import { collectDownloads, json, noContent } from "@/test/server";
 
 const key = (id: string, name: string, change = {}) => ({
   id, name, hint: "sf_1…9", createdAt: "2026-01-01T00:00:00Z", expiresAt: null, enabled: true, managed: true, lastUsedAt: null,
-  usage: { allowed: 1, rejected: 2 }, ...change,
+  usage: { allowed: 1, rejected: 2 }, patterns: [], ...change,
 });
 const KEYS = "/admin/api-keys";
 const open = async (routes = {}) => {
@@ -39,9 +39,10 @@ it("creates a key that works until the end of the chosen day and shows its secre
   const dialog = within(screen.getByRole("dialog"));
   await user.type(dialog.getByLabelText("Name"), " App ");
   await user.type(dialog.getByLabelText("Last day (optional)"), "2099-05-06");
+  await user.type(dialog.getByLabelText("Works for these keys"), "shop:*, cart:*");
   await user.click(dialog.getByRole("button", { name: "Create key" }));
   expect(await screen.findByDisplayValue("only-now")).toBeTruthy();
-  expect(sent("POST")[0].body).toEqual({ name: "App", expiresAt: new Date(2099, 4, 6, 23, 59, 59).toISOString() });
+  expect(sent("POST")[0].body).toEqual({ name: "App", expiresAt: new Date(2099, 4, 6, 23, 59, 59).toISOString(), patterns: ["shop:*", "cart:*"] });
   await user.click(screen.getByRole("button", { name: "Done" }));
   expect(screen.queryByDisplayValue("only-now")).toBeNull();
 });
@@ -56,6 +57,19 @@ it("deletes the selected keys after a confirmation and names the ones that stay"
   await user.click(screen.getByRole("button", { name: "Delete keys" }));
   await screen.findByText("Shop deleted");
   await screen.findByText("Not deleted: Old");
+});
+
+it("shows and changes the keys an API key works for", async () => {
+  const { user, sent } = await open({
+    [`GET ${KEYS}`]: [key("1", "Shop", { patterns: ["shop:*"] })],
+    [`PATCH ${KEYS}/1`]: noContent,
+  });
+  expect(row("Shop").getByText("Only shop:*")).toBeTruthy();
+  await user.click(row("Shop").getByRole("button"));
+  await user.click(screen.getByRole("menuitem", { name: "Change its keys" }));
+  await user.clear(screen.getByLabelText("Works for these keys"));
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(sent("PATCH")[0]?.body).toEqual({ patterns: [] }));
 });
 
 it("disables a key", async () => {
@@ -124,7 +138,7 @@ it("lists active keys, busiest first, and gives one a limit of its own", async (
   const active = (name: string) => ({ key: name, capacity: 10, algorithm: "TOKEN_BUCKET", lastAccessTime: 0, active: true });
   const { user, sent, routes } = await open({
     "GET /metrics": {
-      keyMetrics: { busy: { allowedRequests: 30, deniedRequests: 10, lastAccessTime: 0 } },
+      keyMetrics: { busy: { allowedRequests: 30, deniedRequests: 10, wouldBlockRequests: 8, lastAccessTime: 0 } },
       totalAllowedRequests: 30, totalDeniedRequests: 10, redisConnected: true,
     },
     "GET /admin/keys": { keys: [active("quiet"), active("busy")] },

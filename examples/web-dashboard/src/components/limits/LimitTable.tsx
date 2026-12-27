@@ -79,7 +79,10 @@ export const LimitTable = ({
           <TableBody>
             {rows.map(([name, limit]) => (
               <TableRow key={name}>
-                <TableCell className="break-all font-medium">{name}</TableCell>
+                <TableCell className="break-all font-medium">
+                  {name}
+                  {limit.testMode && <span className="block text-sm font-normal text-caution">Only tested, rejects nothing</span>}
+                </TableCell>
                 <TableCell className="text-right">{(limit.capacity || defaults.capacity).toLocaleString()}</TableCell>
                 <TableCell className="text-right">
                   {(limit.refillRate || defaults.refillRate).toLocaleString()}

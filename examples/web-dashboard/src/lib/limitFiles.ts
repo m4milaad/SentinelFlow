@@ -22,7 +22,7 @@ const entrySchema = limitSchema
   })
   .refine(({ kind, name }) => kind === "key" || name.includes("*"), "A pattern needs a *");
 
-const labels: Record<string, string> = { capacity: "Capacity", refillRate: "Refill per second", algorithm: "Algorithm" };
+const labels: Record<string, string> = { capacity: "Capacity", refillRate: "Refill per second", algorithm: "Algorithm", testMode: "Test mode" };
 
 const validate = (rows: { where: string; value: Record<string, unknown> }[]): ParsedLimits => {
   const entries: LimitEntry[] = [];
@@ -46,7 +46,7 @@ const validate = (rows: { where: string; value: Record<string, unknown> }[]): Pa
   return { entries, problems };
 };
 
-export const csvColumns = ["type", "name", "capacity", "refillRate", "algorithm"];
+export const csvColumns = ["type", "name", "capacity", "refillRate", "algorithm", "testMode"];
 
 const parseLimitsCsv = (text: string, defaults: Limit): ParsedLimits => {
   const [header = [], ...rows] = parseCsv(text);
@@ -60,6 +60,7 @@ const parseLimitsCsv = (text: string, defaults: Limit): ParsedLimits => {
     rows.map((row, i) => {
       const cell = (column: string) => row[names.indexOf(simple(column))] ?? "";
       const number = (column: "capacity" | "refillRate") => (cell(column) ? Number(cell(column)) : defaults[column]);
+      const testMode = cell("testMode").toLowerCase();
       return {
         where: `Row ${i + 2}`,
         value: {
@@ -68,6 +69,7 @@ const parseLimitsCsv = (text: string, defaults: Limit): ParsedLimits => {
           capacity: number("capacity"),
           refillRate: number("refillRate"),
           algorithm: cell("algorithm").toUpperCase().replace(/[\s-]+/g, "_") || defaults.algorithm,
+          testMode: { "": undefined, true: true, false: false }[testMode] ?? (testMode || undefined),
         },
       };
     }),
@@ -99,6 +101,7 @@ const parseLimitsJson = (text: string, defaults: Limit): ParsedLimits => {
           capacity: values.capacity || defaults.capacity,
           refillRate: values.refillRate || defaults.refillRate,
           algorithm: values.algorithm || defaults.algorithm,
+          testMode: values.testMode,
         },
       };
     });
@@ -120,6 +123,7 @@ export const limitsToCsv = (config: RateLimiterConfig): Cell[][] => {
       limit.capacity || config.capacity,
       limit.refillRate || config.refillRate,
       limit.algorithm || config.algorithm,
+      String(limit.testMode ?? false),
     ]);
   return [csvColumns, ...rows("key", config.keyConfigs), ...rows("pattern", config.patternConfigs)];
 };

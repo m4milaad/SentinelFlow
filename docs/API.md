@@ -8,7 +8,7 @@ This document provides comprehensive documentation for all available endpoints i
 - [Rate Limiting Operations](#rate-limiting-operations)
 - [Configuration Management](#configuration-management)
 - [Administrative Operations](#administrative-operations)
-- [API Keys and Access Log](#api-keys-and-access-log)
+- [API Keys, Access Log and Changes](#api-keys-access-log-and-changes)
 - [Analytics](#analytics)
 - [Load Tests](#load-tests)
 - [Performance Monitoring](#performance-monitoring)
@@ -21,7 +21,7 @@ This document provides comprehensive documentation for all available endpoints i
 
 ### API Key Authentication
 
-Rate limit checks need an API key in the request body. The server accepts the keys in `API_KEYS` (comma-separated) and those created under [`/admin/api-keys`](#api-keys-and-access-log):
+Rate limit checks need an API key, in the request body or, for [gateways](#check-for-a-gateway), in the header `X-Api-Key`. The server accepts the keys in `API_KEYS` (comma-separated) and those created under [`/admin/api-keys`](#api-keys-access-log-and-changes):
 
 ```json
 {
@@ -33,7 +33,7 @@ Rate limit checks need an API key in the request body. The server accepts the ke
 
 ### Admin Authentication
 
-Every endpoint except `/api/ratelimit/check`, `/actuator/health`, `/actuator/prometheus` and the API documentation needs an admin token. Reading needs the role `VIEWER`, changing needs `OPERATOR`. Log in with `ADMIN_USERNAME` (default `admin`) and `ADMIN_PASSWORD`:
+Every endpoint except `/api/ratelimit/check`, `/api/ratelimit/gateway`, `/actuator/health`, `/actuator/prometheus` and the API documentation needs an admin token. Reading needs the role `VIEWER`, changing needs `OPERATOR`. Log in with `ADMIN_USERNAME` (default `admin`) and `ADMIN_PASSWORD`:
 
 ```bash
 TOKEN=$(curl -s -X POST http://localhost:8080/admin/auth/token \
@@ -69,15 +69,51 @@ A token is valid for one hour. After 10 logins per minute from one address, furt
 {
   "key": "user:123",
   "tokensRequested": 1,
-  "allowed": true
+  "allowed": true,
+  "limit": 10,
+  "remaining": 9,
+  "resetAfterMs": 500
 }
 ```
+
+| Field | Header | Meaning |
+|---|---|---|
+| `limit` | `X-RateLimit-Limit` | The size of the limit |
+| `remaining` | `X-RateLimit-Remaining` | How much is left |
+| `resetAfterMs` | `X-RateLimit-Reset` (seconds) | Time until the whole limit is available again |
+| `retryAfterMs` | `Retry-After` (seconds) | Only with `429`: when this request would be allowed, if nobody else asks. Missing if it never would be, because it asks for more tokens than the limit has |
+| `wouldBlock` | | `true` if the limit is in [test mode](#test-mode) and would have refused the request |
+
+With several limits these are the values of the one with the least left. The header times are rounded up.
 
 **Status Codes**:
 - `200 OK` - Request allowed
 - `429 Too Many Requests` - Rate limit exceeded
 - `401 Unauthorized` - Invalid API key
-- `403 Forbidden` - IP address blocked
+- `403 Forbidden` - IP address blocked, or the API key may not be used for this key
+
+### Check for a Gateway
+
+**Endpoint**: `/api/ratelimit/gateway`, any method
+
+**Description**: The same check with headers instead of JSON, for NGINX and Envoy. Ready configurations are in [examples/gateways](../examples/gateways/README.md).
+
+| Request header | Meaning |
+|---|---|
+| `X-RateLimit-Key` | The key. The gateway must set it itself and not pass on what a caller sent |
+| `X-RateLimit-Tokens` | Default 1 |
+| `X-Api-Key` | The API key |
+
+The answer has no body, the same status codes and headers as above, and `X-RateLimit-Exceeded: true` or `false`. The parameter `limited` changes the status for a used-up limit: NGINX needs `?limited=403`, because it turns `429` into `500`.
+
+### Test Mode
+
+A limit with `"testMode": true` counts requests but refuses none, so you can try a new limit on real traffic. The answer has `"wouldBlock": true` for each request it would have refused. `GET /metrics` counts them in `totalWouldBlockRequests`, Prometheus in `sentinel_requests_would_block_total`, and the dashboard shows them per key.
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" -X POST "http://localhost:8080/api/ratelimit/config/patterns/user:*" \
+  -H "Content-Type: application/json" -d '{"capacity": 100, "refillRate": 10, "testMode": true}'
+```
 
 ### Composite Rate Limiting (**NEW**)
 
@@ -185,6 +221,10 @@ A token is valid for one hour. After 10 logins per minute from one address, furt
   }
 }
 ```
+
+All limits are checked in one step: a request that one of them refuses uses up none of the others.
+
+A limit with a `key` is shared by all requests that name it, for example one for a whole company next to the user's own: `{"name": "company", "key": "org:acme", "algorithm": "TOKEN_BUCKET", "capacity": 5000, "refillRate": 500}`. The API key must be allowed to use that key too.
 
 **Combination Logic Types**:
 - `ALL_MUST_PASS`: AND operation - all components must allow the request
@@ -412,19 +452,24 @@ A token is valid for one hour. After 10 logins per minute from one address, furt
 **Path Parameters**:
 - `key` - The rate limiting key
 
-## API Keys and Access Log
+## API Keys, Access Log and Changes
 
 API keys are stored as SHA-256 fingerprints, so a secret is only in the response that creates it. Changes reach every instance within 5 seconds.
 
 | Endpoint | Body or parameters | Answer |
 |---|---|---|
 | `GET /admin/api-keys` | | All keys with usage of the last 30 days. `managed` is `false` for keys from `API_KEYS`, which cannot be changed here. |
-| `POST /admin/api-keys` | `{"name": "Shop backend", "expiresAt": "2027-06-30T00:00:00Z"}`, `expiresAt` is optional | `201` with `id`, `name` and `secret` |
+| `POST /admin/api-keys` | `{"name": "Shop backend", "expiresAt": "2027-06-30T00:00:00Z", "patterns": ["shop:*"]}`, `expiresAt` and `patterns` are optional | `201` with `id`, `name` and `secret` |
 | `POST /admin/api-keys/{id}/regenerate` | | `id`, `name` and the new `secret` |
-| `PATCH /admin/api-keys/{id}` | `{"enabled": false}` | `204` |
+| `PATCH /admin/api-keys/{id}` | `{"enabled": false}` or `{"patterns": ["shop:*"]}` | `204` |
 | `DELETE /admin/api-keys/{id}` | | `204` |
 | `GET /admin/api-keys/{id}/usage` | | Requests of the last 7 days |
-| `GET /admin/access-log` | `apiKeyId`, `key`, `status` (200, 401, 429), `limit` (up to 1000), all optional | The latest checks, newest first |
+| `GET /admin/access-log` | `apiKeyId`, `key`, `status` (200, 401, 403, 429), `limit` (up to 1000), all optional | The latest checks, newest first |
+| `GET /admin/changes` | `user`, `path`, `limit`, all optional | Who changed what and when, newest first |
+
+With `patterns`, an API key only works for rate limit keys that match one of them; anything else gets `403`. Without patterns it works for every key.
+
+Every change that an admin makes is recorded with time, user, address, path and what was sent, without passwords and secrets. The latest 2,000 are kept, and each is also written to the log by `io.sentinelflow.changes`.
 
 ## Analytics
 

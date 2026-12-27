@@ -4,6 +4,9 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.data.redis.core.script.RedisScript;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 /**
@@ -21,9 +24,11 @@ final class RedisScriptResultTypes {
     }
 
     static RedisScript<List<Object>> load(String path) {
-        DefaultRedisScript<List<Object>> script = new DefaultRedisScript<>();
-        script.setLocation(new ClassPathResource(path));
-        script.setResultType(objectList());
-        return script;
+        try {
+            // As text: a script with a location looks for changes of the file on every call
+            return new DefaultRedisScript<>(new ClassPathResource(path).getContentAsString(StandardCharsets.UTF_8), objectList());
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 }

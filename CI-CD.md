@@ -6,7 +6,7 @@ Every check runs on GitHub Actions with free tools. The only credential is the `
 
 | File | Runs on | Purpose |
 | --- | --- | --- |
-| [`ci-cd.yml`](.github/workflows/ci-cd.yml) | Pull requests, pushes to `main` and `develop`, version tags, weekly, by hand | Build, tests, coverage, static analysis, dependencies, load test, Docker image |
+| [`ci-cd.yml`](.github/workflows/ci-cd.yml) | Pull requests, pushes to `main` and `develop`, version tags, weekly, by hand | Build, tests, coverage, static analysis, dependencies, load test, Docker image, client libraries, release |
 | [`security.yml`](.github/workflows/security.yml) | Pull requests, pushes to `main`, weekly, by hand | CodeQL and the search for credentials |
 | [`dependabot.yml`](.github/dependabot.yml) | Weekly | Update pull requests for Maven, npm, Docker and GitHub Actions |
 
@@ -22,7 +22,9 @@ The weekly runs find vulnerabilities that became known after the last change.
 | Dependency Security Scanning | Trivy on Maven and npm dependencies, the Dockerfile and the Kubernetes files | `security-repository` |
 | Load Testing | Basic load test and stress test against a running server | `load-test-results`, `gatling-reports` |
 | Docker Image | Builds the image and scans it with Trivy | `security-image` |
+| Client Libraries | Runs the Spring Boot, Node.js and Python clients against that image, Spring Boot in both supported versions | |
 | Publish Docker Image | Pushes to GitHub Container Registry, only for version tags and on request, after all checks passed | |
+| GitHub Release | Only for version tags, after everything passed. See [RELEASE_GUIDE.md](RELEASE_GUIDE.md) | |
 | Quality Gate | Fails when any job above failed | |
 | Coverage Badges | Updates the numbers in the README, only for runs on `main` | |
 | CodeQL | Security analysis of Java and TypeScript | Security tab |

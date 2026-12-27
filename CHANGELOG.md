@@ -5,7 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [2.0.0] - 2026-12-27
+
+### Highlights
+- **The dashboard is part of the server.** Open port 8080 of the JAR or the image.
+- **Client libraries** for Spring Boot (`@RateLimited`), Node.js and Python, and tested configurations for NGINX and Envoy.
+- **About three times as fast:** 14,000 to 20,000 checks per second on 4 CPU threads, before about 5,000. See [PERFORMANCE.md](PERFORMANCE.md).
+- **Test mode:** a limit that counts what it would refuse, and refuses nothing.
 
 ### Upgrade notes
 - **Java 25 is required** to run the JAR or build from source. The Docker image brings its own.
@@ -15,16 +21,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `X-Forwarded-For` is ignored unless `server.forward-headers-strategy=native` is set.
 - Redis key names changed, so all counters start at zero once after the upgrade.
 - Abuse blocking and the demo geographic rules are off by default.
+- Adaptive limits no longer look at the CPU of SentinelFlow itself. They rise only while your services report that they have room, see [ADAPTIVE_RATE_LIMITING.md](docs/ADAPTIVE_RATE_LIMITING.md).
+- Kubernetes: the internal ingress now serves the whole server over HTTPS and needs the TLS secret `rate-limiter-internal-tls`.
+- A refused key is logged at most once every 10 seconds, not for every request.
+- The metrics `spring_security_*` are gone. Measuring every security filter cost more time than the check itself.
 - Kubernetes: secrets come from `k8s/environments/prod/secrets.env`; Redis now needs a password.
 - The Kubernetes Redis now uses `volatile-lru`. API keys and history are stored in Redis, `allkeys-lru` could delete them.
 - The latest 10,000 checks are logged with the caller address. Set `ACCESS_LOG_MAX_ENTRIES=0` to turn that off.
 
+### New for callers
+- The answer says how much is left (`limit`, `remaining`, `resetAfterMs`) and when to try again (`retryAfterMs`), also as `X-RateLimit-*` and `Retry-After` headers.
+- `/api/ratelimit/gateway` does the same check with headers only.
+- Several limits are checked in one step: a request that one of them refuses uses up none of the others. Limits can be shared between keys with `key`, for example for a whole company.
+- `ratelimiter.redis.on-failure` says what happens while Redis is down: `LOCAL` (as before), `ALLOW` or `BLOCK`.
+
 ### New management features
+- API keys can be restricted to some rate limit keys, such as `shop:*`.
+- Every change by an admin is recorded: `/admin/changes`, the Changes page and the log.
+- Services report their load to `/api/ratelimit/adaptive/health`, and limits follow within 5 seconds.
+- Geographic rules and adaptive overrides are saved in Redis like limits.
+- The Adaptive page also lists overrides of keys without traffic, so they can be removed.
+- Address lists take ranges such as `10.0.0.0/8`, as the README always said.
 - API keys: create, regenerate, disable and delete under `/admin/api-keys`, access log under `/admin/access-log`. Keys from `API_KEYS` still work.
 - Load tests over HTTP under `/api/load-tests`: patterns, timeout, headers, algorithm, stop, saved setups. `/api/benchmark/run` is unchanged.
 - Traffic history of 70 days, custom periods, exports and scheduled reports under `/api/analytics`.
 - Limits can be imported from and exported to CSV, or added from a template.
 - Limits and schedules changed while the server runs are saved in Redis: they survive a restart and reach every instance within 5 seconds. Saved limits win over `application.properties`.
+
+### Releases
+- A version tag now makes the GitHub release with the JAR, the clients and checksums. The scripts `build-release.sh` and `prepare-github-release.sh` are gone.
+- The performance numbers in the documentation were not reproducible and are replaced by [measured ones](PERFORMANCE.md), with the script that measures them.
 
 ### Pipeline without external accounts
 - Codecov and Snyk are gone, and with them their tokens. JaCoCo, Vitest, CodeQL, Trivy, Gitleaks and Dependabot take over. See [CI-CD.md](CI-CD.md).
@@ -57,6 +83,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - When several patterns match a key, the longest one wins.
 
 ### Fixed
+- A pattern such as `shop:*` did not match a key that itself contains a `*`.
 - `/api/ratelimit/check` never used Redis: every instance allowed the full limit.
 - Leaky bucket and composite limits in `/check` did not limit anything.
 - Manual overrides and adaptive limits were shown but not enforced.

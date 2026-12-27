@@ -40,6 +40,10 @@ examples/web-dashboard/coverage/
 examples/web-dashboard/.DS_Store
 examples/web-dashboard/*.local
 
+### Clients ###
+__pycache__/
+*.egg-info/
+
 ### Secrets ###
 .env
 k8s/environments/*/secrets.env

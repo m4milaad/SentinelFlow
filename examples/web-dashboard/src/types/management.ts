@@ -22,6 +22,8 @@ export interface ApiKey {
   lastUsedAt: string | null;
   /** The last 30 days */
   usage: Totals;
+  /** The rate limit keys it may be used for. Empty: every key */
+  patterns: string[];
 }
 
 export interface NewApiKey {
@@ -39,6 +41,17 @@ export interface AccessLogEntry {
   status: number;
   tokens: number;
   milliseconds: number;
+}
+
+export interface Change {
+  at: string;
+  user: string;
+  address: string;
+  method: string;
+  path: string;
+  status: number;
+  /** What was sent, without secrets */
+  sent: Record<string, unknown> | null;
 }
 
 export interface TrafficReport {

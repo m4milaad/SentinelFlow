@@ -1,9 +1,12 @@
 package io.sentinelflow.ratelimit;
 
+import io.sentinelflow.ratelimit.CompositeRateLimitConfig.LimitDefinition;
 import jakarta.annotation.PreDestroy;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.Executors;
@@ -19,6 +22,7 @@ import java.util.concurrent.atomic.AtomicLong;
 @Component
 public class InMemoryRateLimiterBackend implements RateLimiterBackend {
     
+    private final Object groupLock = new Object();
     private final ConcurrentMap<String, BucketHolder> buckets;
     private final ScheduledExecutorService cleanupExecutor;
     private final long defaultCleanupIntervalMs;
@@ -74,14 +78,30 @@ public class InMemoryRateLimiterBackend implements RateLimiterBackend {
     }
     
     @Override
+    public GroupResult check(String key, int tokens, List<LimitDefinition> limits, CombinationLogic logic) {
+        List<String> names = RateLimiterBackend.componentKeys(key, limits);
+        List<LimitComponent> components = new ArrayList<>();
+        for (int i = 0; i < limits.size(); i++) {
+            LimitDefinition limit = limits.get(i);
+            components.add(new LimitComponent(limit.getName(), getRateLimiter(names.get(i),
+                new RateLimitConfig(limit.getCapacity(), limit.getRefillRate(), 60_000, limit.getAlgorithm())),
+                limit.getWeight(), limit.getPriority(), limit.getScope()));
+        }
+        // Groups can share a limit, so they take turns
+        synchronized (groupLock) {
+            return new CompositeRateLimiter(components, logic).checkAll(tokens, true);
+        }
+    }
+
+    @Override
     public boolean isAvailable() {
         return true; // In-memory is always available
     }
     
     @Override
     public boolean remove(String key) {
-        String components = RateLimiterBackend.componentPrefix(key);
-        return buckets.keySet().removeIf(name -> name.equals(key) || name.startsWith(components));
+        List<String> components = RateLimiterBackend.componentPrefixes(key);
+        return buckets.keySet().removeIf(name -> name.equals(key) || components.stream().anyMatch(name::startsWith));
     }
 
     @Override

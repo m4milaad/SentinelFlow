@@ -1,6 +1,7 @@
 package io.sentinelflow.models;
 
 import io.sentinelflow.ratelimit.RateLimitAlgorithm;
+import io.sentinelflow.ratelimit.RateLimitConfig;
 
 /**
  * Response model for admin limit operations.
@@ -11,13 +12,19 @@ public class AdminLimitResponse {
     private final int refillRate;
     private final long cleanupIntervalMs;
     private final RateLimitAlgorithm algorithm;
+    private final boolean testMode;
 
-    public AdminLimitResponse(String key, int capacity, int refillRate, long cleanupIntervalMs, RateLimitAlgorithm algorithm) {
+    public AdminLimitResponse(String key, RateLimitConfig config) {
         this.key = key;
-        this.capacity = capacity;
-        this.refillRate = refillRate;
-        this.cleanupIntervalMs = cleanupIntervalMs;
-        this.algorithm = algorithm;
+        this.capacity = config.getCapacity();
+        this.refillRate = config.getRefillRate();
+        this.cleanupIntervalMs = config.getCleanupIntervalMs();
+        this.algorithm = config.getAlgorithm();
+        this.testMode = config.isTestMode();
+    }
+
+    public boolean isTestMode() {
+        return testMode;
     }
 
     public String getKey() {

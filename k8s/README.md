@@ -72,7 +72,7 @@ kubectl get all -n rate-limiter-dev
 cp k8s/environments/prod/secrets.env.example k8s/environments/prod/secrets.env
 
 # Deploy to production with specific image tag
-./scripts/deployment/deploy.sh prod IMAGE_TAG=1.4.0
+./scripts/deployment/deploy.sh prod IMAGE_TAG=2.0.0
 
 # Verify deployment
 kubectl get pods -n rate-limiter
@@ -150,14 +150,15 @@ kubectl rollout status deployment/rate-limiter -n rate-limiter
 kubectl exec -n rate-limiter deployment/rate-limiter -- wget -qO- http://localhost:8080/actuator/health
 ```
 
-Replace the example host names in `base/ingress.yaml`, and provide the TLS secret `rate-limiter-tls` (for example with
-cert-manager). `storageClassName` in `base/redis.yaml` must exist in your cluster.
+Replace the example host names in `base/ingress.yaml`, and provide the TLS secrets `rate-limiter-tls` and
+`rate-limiter-internal-tls` (for example with cert-manager). The dashboard is at the internal host name, which only lets
+private addresses in. `storageClassName` in `base/redis.yaml` must exist in your cluster.
 
 ### Automated Deployment
 
 ```bash
 # Use the deployment script
-./scripts/deployment/deploy.sh prod IMAGE_TAG=1.4.0
+./scripts/deployment/deploy.sh prod IMAGE_TAG=2.0.0
 
 # Or with dry-run
 DRY_RUN=true ./scripts/deployment/deploy.sh prod

@@ -60,13 +60,13 @@ public class AdaptiveMLModel {
         output.confidence = 0.7;
         output.shouldAdapt = false;
         
-        // Rule 1: System under stress - reduce limits
-        if (health.getCpuUtilization() > 0.8 || health.getResponseTimeP95() > 2000) {
+        // Rule 1: Service under stress - reduce limits
+        if (health.isStressed()) {
             output.shouldAdapt = true;
             output.capacity = (int) (currentCapacity * 0.7);
             output.refillRate = (int) (currentRefillRate * 0.7);
             output.confidence = 0.85;
-            output.reason = "System under stress";
+            output.reason = "The service reports that it is overloaded";
             return output;
         }
         
@@ -90,15 +90,13 @@ public class AdaptiveMLModel {
             return output;
         }
         
-        // Rule 4: System has capacity and no anomalies - increase limits
-        if (health.getCpuUtilization() < 0.3 && 
-            health.getErrorRate() < 0.001 && 
-            !anomaly.isAnomaly()) {
+        // Rule 4: Service has capacity and no anomalies - increase limits
+        if (health.hasRoom() && !anomaly.isAnomaly()) {
             output.shouldAdapt = true;
             output.capacity = (int) (currentCapacity * 1.3);
             output.refillRate = (int) (currentRefillRate * 1.3);
             output.confidence = 0.75;
-            output.reason = "System has capacity";
+            output.reason = "The service reports that it has room";
             return output;
         }
         
@@ -132,12 +130,10 @@ public class AdaptiveMLModel {
         reasoning.put("decision", output.reason);
         
         // System metrics
-        reasoning.put("systemMetrics", 
-            String.format("CPU: %.1f%%, Memory: %.1f%%, Response Time P95: %.0fms, Error Rate: %.3f%%",
-                         health.getCpuUtilization() * 100,
-                         health.getMemoryUtilization() * 100,
-                         health.getResponseTimeP95(),
-                         health.getErrorRate() * 100));
+        reasoning.put("systemMetrics",
+            "CPU: " + reported("%.1f%%", health.getCpuUtilization() * 100)
+                + ", Response Time P95: " + reported("%.0fms", health.getResponseTimeP95())
+                + ", Error Rate: " + reported("%.3f%%", health.getErrorRate() * 100));
         
         // Traffic pattern
         if (pattern.getTrend() != null) {
@@ -169,6 +165,10 @@ public class AdaptiveMLModel {
     }
 
     
+    private static String reported(String format, double value) {
+        return Double.isNaN(value) ? "not reported" : String.format(format, value);
+    }
+
     /**
      * Decision output holder
      */

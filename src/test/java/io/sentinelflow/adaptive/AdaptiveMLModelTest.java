@@ -27,10 +27,8 @@ class AdaptiveMLModelTest {
         TrafficPattern pattern = createDefaultTrafficPattern();
         SystemHealth health = SystemHealth.builder()
             .cpuUtilization(0.85)  // Above 80% threshold
-            .memoryUtilization(0.5)
             .responseTimeP95(500)
             .errorRate(0.01)
-            .redisHealthy(true)
             .build();
         UserBehavior behavior = createDefaultUserBehavior();
         AnomalyScore anomaly = createNoAnomaly();
@@ -50,10 +48,8 @@ class AdaptiveMLModelTest {
         TrafficPattern pattern = createDefaultTrafficPattern();
         SystemHealth health = SystemHealth.builder()
             .cpuUtilization(0.5)
-            .memoryUtilization(0.5)
             .responseTimeP95(2500)  // Above 2000ms threshold
             .errorRate(0.01)
-            .redisHealthy(true)
             .build();
         UserBehavior behavior = createDefaultUserBehavior();
         AnomalyScore anomaly = createNoAnomaly();
@@ -72,10 +68,8 @@ class AdaptiveMLModelTest {
         TrafficPattern pattern = createDefaultTrafficPattern();
         SystemHealth health = SystemHealth.builder()
             .cpuUtilization(0.5)
-            .memoryUtilization(0.5)
             .responseTimeP95(500)
             .errorRate(0.01)
-            .redisHealthy(true)
             .build();
         UserBehavior behavior = createDefaultUserBehavior();
         AnomalyScore anomaly = AnomalyScore.builder()
@@ -101,10 +95,8 @@ class AdaptiveMLModelTest {
         TrafficPattern pattern = createDefaultTrafficPattern();
         SystemHealth health = SystemHealth.builder()
             .cpuUtilization(0.5)
-            .memoryUtilization(0.5)
             .responseTimeP95(500)
             .errorRate(0.001)
-            .redisHealthy(true)
             .build();
         UserBehavior behavior = createDefaultUserBehavior();
         AnomalyScore anomaly = AnomalyScore.builder()
@@ -129,10 +121,8 @@ class AdaptiveMLModelTest {
         TrafficPattern pattern = createDefaultTrafficPattern();
         SystemHealth health = SystemHealth.builder()
             .cpuUtilization(0.2)  // Low CPU
-            .memoryUtilization(0.3)
             .responseTimeP95(100)
             .errorRate(0.0005)  // Very low error rate
-            .redisHealthy(true)
             .build();
         UserBehavior behavior = createDefaultUserBehavior();
         AnomalyScore anomaly = createNoAnomaly();
@@ -152,10 +142,8 @@ class AdaptiveMLModelTest {
         TrafficPattern pattern = createDefaultTrafficPattern();
         SystemHealth health = SystemHealth.builder()
             .cpuUtilization(0.4)  // Moderate CPU
-            .memoryUtilization(0.4)
             .responseTimeP95(200)
             .errorRate(0.002)  // Low error rate
-            .redisHealthy(true)
             .build();
         UserBehavior behavior = createDefaultUserBehavior();
         AnomalyScore anomaly = createNoAnomaly();
@@ -169,15 +157,31 @@ class AdaptiveMLModelTest {
     }
 
     @Test
+    void neverRaisesLimitsForAServiceThatReportsNothing() {
+        AdaptationDecision decision = model.predict(createDefaultTrafficPattern(), SystemHealth.builder().build(),
+            createDefaultUserBehavior(), createNoAnomaly(), 1000, 100);
+
+        assertFalse(decision.shouldAdapt());
+        assertTrue(decision.getReasoning().get("systemMetrics").contains("not reported"));
+    }
+
+    @Test
+    void failingRequestsAreStressToo() {
+        AdaptationDecision decision = model.predict(createDefaultTrafficPattern(),
+            SystemHealth.builder().cpuUtilization(0.1).errorRate(0.2).build(),
+            createDefaultUserBehavior(), createNoAnomaly(), 1000, 100);
+
+        assertEquals(700, decision.getRecommendedCapacity());
+    }
+
+    @Test
     void testPredict_NoAdaptationNeeded() {
         // Arrange
         TrafficPattern pattern = createDefaultTrafficPattern();
         SystemHealth health = SystemHealth.builder()
             .cpuUtilization(0.6)  // Normal load
-            .memoryUtilization(0.5)
             .responseTimeP95(800)
             .errorRate(0.01)  // Higher error rate prevents increase
-            .redisHealthy(true)
             .build();
         UserBehavior behavior = createDefaultUserBehavior();
         AnomalyScore anomaly = createNoAnomaly();
@@ -196,10 +200,8 @@ class AdaptiveMLModelTest {
         TrafficPattern pattern = createDefaultTrafficPattern();
         SystemHealth health = SystemHealth.builder()
             .cpuUtilization(0.85)
-            .memoryUtilization(0.5)
             .responseTimeP95(500)
             .errorRate(0.01)
-            .redisHealthy(true)
             .build();
         UserBehavior behavior = createDefaultUserBehavior();
         AnomalyScore anomaly = createNoAnomaly();

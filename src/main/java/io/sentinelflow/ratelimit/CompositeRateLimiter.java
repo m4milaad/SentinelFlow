@@ -1,9 +1,7 @@
 package io.sentinelflow.ratelimit;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.function.IntFunction;
@@ -29,12 +27,6 @@ public final class CompositeRateLimiter implements RateLimiter {
         this.combinationLogic = combinationLogic;
         this.componentWeights = components.stream()
                 .collect(Collectors.toMap(LimitComponent::getName, LimitComponent::getWeight));
-        
-        // Sort by priority for priority-based and hierarchical evaluation
-        if (combinationLogic == CombinationLogic.PRIORITY_BASED || 
-            combinationLogic == CombinationLogic.HIERARCHICAL_AND) {
-            this.components.sort(Comparator.comparingInt(LimitComponent::getPriority).reversed());
-        }
     }
     
     /**
@@ -48,152 +40,44 @@ public final class CompositeRateLimiter implements RateLimiter {
         ), CombinationLogic.ALL_MUST_PASS);
     }
 
-    // shortcut: components are checked, then consumed. Two instances sharing Redis can both pass the check, so a
-    // refused request may still use tokens of one component. Move to one Lua script if that matters.
     @Override
-    public boolean tryConsume(int tokens) {
-        synchronized (lock) {
-            return switch (combinationLogic) {
-                case ALL_MUST_PASS -> tryConsumeAllMustPass(tokens);
-                case ANY_CAN_PASS -> tryConsumeAnyCanPass(tokens);
-                case WEIGHTED_AVERAGE -> tryConsumeWeightedAverage(tokens);
-                case HIERARCHICAL_AND -> tryConsumeHierarchical(tokens);
-                case PRIORITY_BASED -> tryConsumePriorityBased(tokens);
-            };
-        }
-    }
-    
-    /**
-     * ALL_MUST_PASS: All components must allow the request.
-     */
-    private boolean tryConsumeAllMustPass(int tokens) {
-        // First, check if all would allow without consuming
-        if (!allWouldAllow(tokens)) {
-            return false;
-        }
-        
-        // If all would allow, consume from all
-        boolean allConsumed = true;
-        for (LimitComponent component : components) {
-            if (!component.tryConsume(tokens)) {
-                allConsumed = false;
-                break;
-            }
-        }
-        
-        return allConsumed;
-    }
-    
-    /**
-     * ANY_CAN_PASS: At least one component must allow the request.
-     */
-    private boolean tryConsumeAnyCanPass(int tokens) {
-        for (LimitComponent component : components) {
-            if (component.tryConsume(tokens)) {
-                return true;
-            }
-        }
-        return false;
-    }
-    
-    /**
-     * WEIGHTED_AVERAGE: Calculate weighted score and allow if above threshold.
-     */
-    private boolean tryConsumeWeightedAverage(int tokens) {
-        double totalWeight = 0.0;
-        double weightedScore = 0.0;
-        
-        for (LimitComponent component : components) {
-            double weight = component.getWeight();
-            totalWeight += weight;
-            
-            if (wouldAllow(component, tokens)) {
-                weightedScore += weight;
-            }
-        }
-        
-        // Allow if weighted average is >= 50%
-        boolean allowed = (weightedScore / totalWeight) >= 0.5;
-        
-        if (allowed) {
-            // Consume from components that would allow
-            for (LimitComponent component : components) {
-                if (wouldAllow(component, tokens)) {
-                    component.tryConsume(tokens);
-                }
-            }
-        }
-        
-        return allowed;
-    }
-    
-    /**
-     * HIERARCHICAL_AND: Check components in hierarchical order (by scope).
-     */
-    private boolean tryConsumeHierarchical(int tokens) {
-        if (!allWouldAllow(tokens)) {
-            return false;
-        }
-        // Group by scope and process in order: USER -> TENANT -> GLOBAL
-        Map<String, List<LimitComponent>> scopeGroups = components.stream()
-                .collect(Collectors.groupingBy(c -> c.getScope() != null ? c.getScope() : "GLOBAL"));
-        
-        String[] scopeOrder = {"USER", "TENANT", "GLOBAL"};
-        
-        for (String scope : scopeOrder) {
-            List<LimitComponent> scopeComponents = scopeGroups.get(scope);
-            if (scopeComponents != null) {
-                for (LimitComponent component : scopeComponents) {
-                    if (!component.tryConsume(tokens)) {
-                        return false;
-                    }
-                }
-            }
-        }
-        
-        // Process any remaining scopes not in the predefined order
-        for (Map.Entry<String, List<LimitComponent>> entry : scopeGroups.entrySet()) {
-            if (!Arrays.asList(scopeOrder).contains(entry.getKey())) {
-                for (LimitComponent component : entry.getValue()) {
-                    if (!component.tryConsume(tokens)) {
-                        return false;
-                    }
-                }
-            }
-        }
-        
-        return true;
-    }
-    
-    /**
-     * PRIORITY_BASED: Check highest priority components first, fail fast.
-     */
-    private boolean tryConsumePriorityBased(int tokens) {
-        if (!allWouldAllow(tokens)) {
-            return false;
-        }
-        // Components are already sorted by priority (highest first)
-        for (LimitComponent component : components) {
-            if (!component.tryConsume(tokens)) {
-                return false; // Fail fast on first denial
-            }
-        }
-        return true;
-    }
-    
-    /** Checked up front so a refused request does not use up the components that would have passed. */
-    private boolean allWouldAllow(int tokens) {
-        return components.stream().allMatch(component -> wouldAllow(component, tokens));
+    public LimitResult check(int tokens, boolean charge) {
+        return checkAll(tokens, charge).overall();
     }
 
-    /**
-     * Check if a component would allow the request without consuming tokens.
-     * This is a simple heuristic based on available tokens.
-     */
-    private boolean wouldAllow(LimitComponent component, int tokens) {
-        return component.getCurrentTokens() >= tokens;
+    /** Charges the components together, or none of them when the request is refused. */
+    GroupResult checkAll(int tokens, boolean charge) {
+        synchronized (lock) {
+            List<LimitResult> before = components.stream().map(c -> c.getRateLimiter().check(tokens, false)).toList();
+            double totalWeight = 0;
+            double passingWeight = 0;
+            int passing = 0;
+            for (int i = 0; i < components.size(); i++) {
+                double weight = components.get(i).getWeight();
+                totalWeight += weight;
+                if (before.get(i).allowed()) {
+                    passing++;
+                    passingWeight += weight;
+                }
+            }
+            boolean allowed = combinationLogic.isEnough(passing, components.size(), passingWeight, totalWeight);
+
+            boolean charging = allowed && charge;
+            List<GroupResult.Part> parts = new ArrayList<>();
+            for (int i = 0; i < components.size(); i++) {
+                LimitResult result = before.get(i);
+                LimitResult after = result;
+                if (charging && result.allowed()) {
+                    after = components.get(i).getRateLimiter().check(tokens, true);
+                    charging = combinationLogic != CombinationLogic.ANY_CAN_PASS; // one is enough
+                }
+                parts.add(new GroupResult.Part(result.allowed(), result.limit(), result.remaining(), after.remaining(),
+                    result.retryAfterMs(), after.resetAfterMs(), components.get(i).getWeight()));
+            }
+            return GroupResult.of(combinationLogic, allowed, parts);
+        }
     }
-    
+
     @Override
     public int getCurrentTokens() {
         // Return minimum available tokens across all components

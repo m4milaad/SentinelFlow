@@ -1,5 +1,6 @@
 package io.sentinelflow.ratelimit;
 
+import io.sentinelflow.ratelimit.CompositeRateLimitConfig.LimitDefinition;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.redis.core.Cursor;
@@ -46,12 +47,30 @@ public class RedisRateLimiterBackend implements RateLimiterBackend {
             case LEAKY_BUCKET:
                 return new RedisLeakyBucket(redisKey, redisTemplate, capacity, refillRate, 5000);
             case COMPOSITE:
-                return CompositeRateLimiter.standard(capacity,
-                    new RedisTokenBucket(redisKey + ":tokens", capacity, refillRate, redisTemplate),
-                    windowCapacity -> new RedisSlidingWindow(redisKey + ":window", windowCapacity, refillRate, redisTemplate));
+                // The same two limits as CompositeRateLimiter.standard()
+                return new RedisRateLimiter(redisTemplate,
+                    new RedisLimit(standardComposite(key, "tokens"), RateLimitAlgorithm.TOKEN_BUCKET, capacity, refillRate, 1),
+                    new RedisLimit(standardComposite(key, "window"), RateLimitAlgorithm.SLIDING_WINDOW,
+                        Math.max(1, capacity / 2), refillRate, 1));
             default:
                 throw new IllegalArgumentException("Unknown algorithm: " + config.getAlgorithm());
         }
+    }
+
+    @Override
+    public GroupResult check(String key, int tokens, List<LimitDefinition> limits, CombinationLogic logic) {
+        List<String> names = RateLimiterBackend.componentKeys(key, limits);
+        List<RedisLimit> stored = new ArrayList<>();
+        for (int i = 0; i < limits.size(); i++) {
+            LimitDefinition limit = limits.get(i);
+            stored.add(new RedisLimit(redisKey(names.get(i), limit.getAlgorithm()), limit.getAlgorithm(),
+                limit.getCapacity(), limit.getRefillRate(), limit.getWeight()));
+        }
+        return RedisLimit.check(redisTemplate, stored, logic, tokens, true).result();
+    }
+
+    private String standardComposite(String key, String part) {
+        return redisKey("{" + key.length() + ":" + key + "}:" + part, RateLimitAlgorithm.COMPOSITE);
     }
 
     private String redisKey(String key, RateLimitAlgorithm algorithm) {
@@ -64,10 +83,10 @@ public class RedisRateLimiterBackend implements RateLimiterBackend {
         List<String> components = new ArrayList<>();
         for (RateLimitAlgorithm algorithm : RateLimitAlgorithm.values()) {
             keys.add(redisKey(key, algorithm));
-            components.add(redisKey(RateLimiterBackend.componentPrefix(key), algorithm));
+            RateLimiterBackend.componentPrefixes(key).forEach(prefix -> components.add(redisKey(prefix, algorithm)));
         }
-        keys.add(redisKey(key, RateLimitAlgorithm.COMPOSITE) + ":tokens");
-        keys.add(redisKey(key, RateLimitAlgorithm.COMPOSITE) + ":window");
+        keys.add(standardComposite(key, "tokens"));
+        keys.add(standardComposite(key, "window"));
         // shortcut: walks all limits, fine for an operator's action. Keep an index if checks ever remove keys
         try (Cursor<String> stored = scan()) {
             stored.stream().filter(name -> components.stream().anyMatch(name::startsWith)).forEach(keys::add);

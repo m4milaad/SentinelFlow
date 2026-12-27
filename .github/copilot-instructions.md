@@ -176,7 +176,7 @@ java -version  # Must show 21.x.x
 ## Production Concerns
 
 ### Deployment Artifacts
-- **JAR**: `./build-release.sh` creates production JAR with embedded Tomcat
+- **JAR**: attached to the GitHub release by the pipeline when a `v*` tag is pushed, see `RELEASE_GUIDE.md`
 - **Docker**: Multi-stage build, Alpine base, non-root user, health checks included
 - **K8s Manifests**: Complete Kubernetes deployment in `k8s/` with Redis, monitoring
 

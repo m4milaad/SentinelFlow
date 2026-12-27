@@ -30,6 +30,10 @@ describe("CSV", () => {
     ]);
   });
 
+  it("does not guess what an unknown test mode means", () => {
+    expect(parseLimitFile("a.csv", "type,name,capacity,testMode\nkey,a,1,yes", defaults).problems).toEqual(["Row 2: Test mode. Must be true or false"]);
+  });
+
   it("says which columns are missing", () => {
     expect(parseLimitFile("a.csv", "name,limit\na,1", defaults).problems[0]).toMatch(/Missing: type, capacity$/);
   });
@@ -54,14 +58,14 @@ it("imports its own CSV export without a change", () => {
   const config = {
     ...defaults,
     cleanupIntervalMs: 1000,
-    keyConfigs: { "=formula": { capacity: 7, refillRate: 1, algorithm: "LEAKY_BUCKET" } },
+    keyConfigs: { "=formula": { capacity: 7, refillRate: 1, algorithm: "LEAKY_BUCKET", testMode: true } },
     patternConfigs: { "a,b:*": { capacity: 0, refillRate: 0 } },
   };
   const { entries, problems } = parseLimitFile("x.csv", toCsv(limitsToCsv(config)), defaults);
   expect(problems).toEqual([]);
   expect(entries).toEqual([
-    { kind: "key", name: "=formula", capacity: 7, refillRate: 1, algorithm: "LEAKY_BUCKET" },
-    { kind: "pattern", name: "a,b:*", ...defaults },
+    { kind: "key", name: "=formula", capacity: 7, refillRate: 1, algorithm: "LEAKY_BUCKET", testMode: true },
+    { kind: "pattern", name: "a,b:*", ...defaults, testMode: false },
   ]);
 });
 

@@ -180,7 +180,7 @@ When running with Redis, the level of a leaky bucket is shared across instances:
 
 ```bash
 # Redis is on by default
-java -jar target/sentinelflow-1.4.0.jar --spring.data.redis.host=your-redis-server
+java -jar target/sentinelflow-2.0.0.jar --spring.data.redis.host=your-redis-server
 
 # All instances share the same level
 curl -X POST http://localhost:8080/api/ratelimit/check \

@@ -491,11 +491,72 @@ jobs:
         if-no-files-found: ignore
         retention-days: 14
 
+  # The client libraries against the image that was just scanned
+  clients:
+    name: Client Libraries
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: build-and-push
+    env:
+      SENTINELFLOW_URL: http://localhost:8080
+      SENTINELFLOW_API_KEY: ci-only
+      SENTINELFLOW_APIKEY: ci-only # The name Spring Boot reads
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+
+    - name: Set up JDK ${{ env.JAVA_VERSION }}
+      uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      with:
+        java-version: ${{ env.JAVA_VERSION }}
+        distribution: ${{ env.JAVA_DISTRIBUTION }}
+
+    - name: Set up Docker Buildx
+      uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+    - name: Take the image from the cache
+      uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+      with:
+        context: .
+        load: true
+        tags: sentinelflow:clients
+        cache-from: type=gha
+
+    - name: Start SentinelFlow with Redis
+      run: |
+        docker network create clients
+        docker run -d --network clients --name redis redis:8-alpine
+        docker run -d --network clients -p 8080:8080 --name sentinelflow -e SPRING_DATA_REDIS_HOST=redis \
+          -e API_KEYS="$SENTINELFLOW_API_KEY" -e ADMIN_PASSWORD=ci-only -e RATELIMITER_SECURITY_IP_WHITELIST= \
+          sentinelflow:clients
+        timeout 90 bash -c "until curl -sf $SENTINELFLOW_URL/actuator/health/readiness; do sleep 1; done"
+
+    - name: Test the Node.js client
+      run: node --test
+      working-directory: clients/node
+
+    - name: Test the Python client
+      run: python3 -m unittest discover tests
+      working-directory: clients/python
+
+    - name: Test the Spring Boot starter
+      run: |
+        ./mvnw -B -ntp -f clients/java/pom.xml clean verify
+        ./mvnw -B -ntp -f clients/java/pom.xml clean verify \
+          -Dspring-boot.version="$(./mvnw -q -ntp help:evaluate -Dexpression=project.parent.version -DforceStdout)"
+
+    - name: Show the log of the server
+      if: failure()
+      run: docker logs sentinelflow
+
   publish:
     name: Publish Docker Image
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    needs: [test, dashboard, static-analysis, security-scan, build-and-push]
+    needs: [test, dashboard, static-analysis, security-scan, build-and-push, clients]
     # Only for version tags and on request, and only when no check failed. Checks left out of a manual run do not count.
     if: >-
       !failure() && !cancelled() && needs.build-and-push.result == 'success' &&
@@ -544,11 +605,65 @@ jobs:
         cache-from: type=gha
         cache-to: type=gha,mode=max
 
+  release:
+    name: GitHub Release
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: [publish, clients, load-test]
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    permissions:
+      contents: write
+      packages: read
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+
+    - name: Set up JDK ${{ env.JAVA_VERSION }}
+      uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      with:
+        java-version: ${{ env.JAVA_VERSION }}
+        distribution: ${{ env.JAVA_DISTRIBUTION }}
+
+    - name: Log in to Container Registry
+      uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+      with:
+        registry: ${{ env.REGISTRY }}
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+
+    - name: Collect the files
+      run: |
+        version=${GITHUB_REF_NAME#v}
+        mkdir release
+        # The same JAR that runs in the image, with the dashboard inside
+        container=$(docker create "$REGISTRY/${IMAGE_NAME,,}:$version")
+        docker cp "$container:/app/app.jar" "release/sentinelflow-$version.jar"
+        ./mvnw -B -ntp -q -f clients/java/pom.xml clean package -DskipTests
+        cp clients/java/target/sentinelflow-spring-boot-starter-"$version".jar release/
+        npm pack ./clients/node --pack-destination release
+        pip wheel --no-deps --wheel-dir release ./clients/python
+        cd release
+        sha256sum -- * > SHA256SUMS
+
+    - name: Publish the release
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        version=${GITHUB_REF_NAME#v}
+        awk -v start="## [$version]" 'index($0, "## [") == 1 { on = index($0, start) == 1; next } on' CHANGELOG.md > notes.md
+        # Links to files of the repository only work on the release page with their full address
+        base="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME" perl -pi -e 's{\]\((?!https?:|#)}{]($ENV{base}/}g' notes.md
+        test -s notes.md
+        gh release create "$GITHUB_REF_NAME" --verify-tag --title "SentinelFlow $version" --notes-file notes.md release/*
+
   quality-gate:
     name: Quality Gate
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    needs: [test, dashboard, static-analysis, security-scan, load-test, build-and-push, publish]
+    needs: [test, dashboard, static-analysis, security-scan, load-test, build-and-push, clients, publish, release]
     if: always()
 
     steps:

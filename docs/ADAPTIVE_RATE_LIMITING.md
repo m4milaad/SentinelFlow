@@ -23,7 +23,25 @@ Add to `application.properties`:
 ratelimiter.adaptive.enabled=true
 ```
 
-That's it! The system will start learning from traffic patterns and adapting limits automatically.
+That is enough to lower limits when the traffic of a key is unusual. To also follow the load of your own services, let them report it.
+
+### Report the Health of Your Services
+
+SentinelFlow cannot see how the services behind it are doing, so they say it themselves, about every 15 seconds:
+
+```bash
+curl -X POST http://localhost:8080/api/ratelimit/adaptive/health \
+  -H "X-Api-Key: $API_KEY" -H "Content-Type: application/json" \
+  -d '{"keys": "shop:*", "instance": "shop-1", "cpuUtilization": 0.85, "errorRate": 0.01, "responseTimeP95Ms": 420}'
+```
+
+- `keys` are the rate limit keys whose requests end up at this service. The API key must be allowed to use them.
+- Send at least one of the three values. `cpuUtilization` and `errorRate` go from 0 to 1.
+- With several instances, give each its own `instance`. The worst one counts.
+- A report counts for one minute. Limits change within 5 seconds of a service becoming overloaded or recovering.
+- Without reports, limits are never raised.
+
+The [client libraries](../clients/README.md) have a method for it. The dashboard and `GET /api/ratelimit/adaptive/health` show the current reports.
 
 ### Check Adaptive Status
 
@@ -48,7 +66,7 @@ Response:
     },
     "reasoning": {
       "decision": "System stable with available capacity",
-      "systemMetrics": "CPU: 45.0%, Memory: 60.0%, Response Time P95: 150ms, Error Rate: 0.050%",
+      "systemMetrics": "CPU: 45.0%, Response Time P95: 150ms, Error Rate: 0.050%",
       "trafficTrend": "Direction: INCREASING, Volatility: MEDIUM",
       "anomaly": "No anomalies detected",
       "userBehavior": "Avg Rate: 8.50 req/s, Burstiness: 0.85, Session: 180s"
@@ -63,14 +81,14 @@ Response:
 ### 1. Data Collection
 The system continuously collects:
 - **Traffic Events**: Every rate limit check is recorded
-- **System Metrics**: CPU, memory, response times, error rates
+- **Health Reports**: CPU, response times and error rates that your services send
 - **User Behavior**: Request patterns, burstiness, session duration
 - **Anomalies**: Statistical deviations from baseline
 
 ### 2. Analysis (Every 5 Minutes)
 For each active key:
 1. **Traffic Pattern Analysis**: Detect trends, seasonality, volatility
-2. **System Health Check**: Monitor CPU, memory, response times
+2. **Health Check**: What the service behind the key reported in the last minute
 3. **Behavior Modeling**: Analyze user request patterns
 4. **Anomaly Detection**: Identify unusual traffic (z-score based)
 
@@ -85,11 +103,11 @@ The rules combine all signals and generates:
 
 | Condition | Action | Reason |
 |-----------|--------|--------|
-| CPU >80% OR P95 >2s | Reduce 30% | System under stress |
+| CPU >80% OR P95 >2s OR errors >5% | Reduce 30% | The service is overloaded |
 | Critical anomaly detected | Reduce 40% | Protect against attack |
 | High/Medium anomaly | Reduce 20% | Unusual traffic pattern |
-| CPU <30% AND errors <0.1% | Increase 30% | System has capacity |
-| CPU <50% AND errors <0.5% | Increase 10% | Stable with room |
+| CPU <30% AND errors <0.1% AND P95 not >500ms | Increase 30% | The service has room |
+| CPU <50% AND errors <0.5% | Increase 10%, only if `min-confidence-threshold` is 0.65 or less | Stable with room |
 
 ### 5. Safety Constraints
 - **Min Capacity**: 10 (configurable)
@@ -174,7 +192,7 @@ Content-Type: application/json
 }
 ```
 
-Disables adaptive behavior for this key and sets fixed limits.
+Disables adaptive behavior for this key and sets fixed limits. Overrides are saved in Redis, so they survive a restart and apply on every instance.
 
 ### Remove Manual Override
 ```bash
@@ -248,15 +266,13 @@ GET /api/ratelimit/adaptive/api:checkout/status
 
 ```bash
 # Normal operation
-# CPU: 45%, Response Time: 200ms, Capacity: 2000
+# The backend reports CPU: 45%, Response Time: 200ms. Capacity: 2000
 
-# Backend slows down (response time increases)
-# Next evaluation cycle detects:
-# CPU: 75%, Response Time: 1800ms
+# The backend slows down and reports
+# CPU: 75%, Response Time: 2100ms
 
-# System automatically reduces to protect backend
-# New capacity: 1400 (30% reduction)
-# Reasoning: "System approaching capacity limits"
+# Within 5 seconds the capacity is 1400 (30% less)
+# Reasoning: "The service reports that it is overloaded"
 ```
 
 ### 3. SaaS Platform - Tier-Based Adaptation
@@ -288,8 +304,7 @@ ratelimiter.patterns.[api\:free\:*].capacity=100
 
 # System response:
 # - Reduce capacity by 40%
-# - Alert operations team
-# - Reasoning: "Critical anomaly: SPIKE detected"
+# - Reasoning: "Critical anomaly detected"
 ```
 
 ## Best Practices
@@ -404,7 +419,7 @@ ratelimiter.cleanupIntervalMs=60000  # Existing setting
 curl -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/ratelimit/adaptive/my-key/status | jq '.adaptiveStatus.reasoning'
 
 # Examine:
-# - systemMetrics: Are values accurate?
+# - systemMetrics: "not reported" means no report in the last minute
 # - trafficTrend: Does direction make sense?
 # - anomaly: False positive detection?
 # - userBehavior: Unexpected patterns?
@@ -412,19 +427,8 @@ curl -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/ratelimit/adapt
 
 ## Performance Considerations
 
-### Latency Impact
-- **Rate Limit Check**: +0.1ms (traffic recording)
-- **Evaluation Cycle**: Runs in background thread
-- **No user-facing latency** during normal operation
-
-### Memory Usage
-- **Baseline**: ~100MB
-- **Per Active Key**: ~1KB
-- **1000 active keys**: ~101MB total
-
-### CPU Usage
-- **Evaluation**: <1% CPU during 5-minute cycle
-- **Negligible impact** on rate limiting performance
+A check only records its time and size. The evaluation runs in a background thread. Its cost has not been measured, so watch
+the memory if you have very many active keys.
 
 ## Security Considerations
 

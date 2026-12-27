@@ -1,5 +1,6 @@
 package io.sentinelflow.geo;
 
+import io.sentinelflow.ratelimit.LimitResult;
 import io.sentinelflow.models.*;
 import io.sentinelflow.ratelimit.*;
 import org.junit.jupiter.api.Test;
@@ -65,7 +66,7 @@ class GeographicRateLimitServiceTest {
         
         when(geoLocationService.detectLocation(sourceIP, headers)).thenReturn(geoLocation);
         when(geographicConfigResolver.resolveGeographicConfig(key, geoLocation)).thenReturn(geographicConfig);
-        when(rateLimiterService.isAllowed(anyString(), eq(tokens), eq(geographicConfig))).thenReturn(true);
+        when(rateLimiterService.check(anyString(), eq(tokens), eq(geographicConfig))).thenReturn(new LimitResult(true, 10, 9, 0, 500));
 
         // When
         GeographicRateLimitResponse response = geographicRateLimitService.checkGeographicRateLimit(key, sourceIP, tokens, headers);
@@ -82,7 +83,7 @@ class GeographicRateLimitServiceTest {
         
         verify(geoLocationService).detectLocation(sourceIP, headers);
         verify(geographicConfigResolver).resolveGeographicConfig(key, geoLocation);
-        verify(rateLimiterService).isAllowed(argThat(k -> k.startsWith("geo:DE:GDPR:")), eq(tokens), eq(geographicConfig));
+        verify(rateLimiterService).check(argThat(k -> k.startsWith("geo:DE:GDPR:")), eq(tokens), eq(geographicConfig));
     }
 
     @Test
@@ -97,7 +98,7 @@ class GeographicRateLimitServiceTest {
         
         when(geoLocationService.detectLocation(sourceIP, headers)).thenReturn(null);
         when(standardConfigResolver.resolveConfig(key)).thenReturn(standardConfig);
-        when(rateLimiterService.isAllowed(key, tokens)).thenReturn(true);
+        when(rateLimiterService.check(key, tokens)).thenReturn(new LimitResult(true, 10, 9, 0, 500));
 
         // When
         GeographicRateLimitResponse response = geographicRateLimitService.checkGeographicRateLimit(key, sourceIP, tokens, headers);
@@ -112,7 +113,7 @@ class GeographicRateLimitServiceTest {
         
         verify(geoLocationService).detectLocation(sourceIP, headers);
         verify(standardConfigResolver).resolveConfig(key);
-        verify(rateLimiterService).isAllowed(key, tokens);
+        verify(rateLimiterService).check(key, tokens);
     }
 
     @Test
@@ -136,7 +137,7 @@ class GeographicRateLimitServiceTest {
         when(geoLocationService.detectLocation(sourceIP, headers)).thenReturn(geoLocation);
         when(geographicConfigResolver.resolveGeographicConfig(key, geoLocation)).thenReturn(null);
         when(standardConfigResolver.resolveConfig(key)).thenReturn(standardConfig);
-        when(rateLimiterService.isAllowed(key, tokens)).thenReturn(false);
+        when(rateLimiterService.check(key, tokens)).thenReturn(new LimitResult(false, 10, 0, 500, 5000));
 
         // When
         GeographicRateLimitResponse response = geographicRateLimitService.checkGeographicRateLimit(key, sourceIP, tokens, headers);
@@ -152,7 +153,7 @@ class GeographicRateLimitServiceTest {
         verify(geoLocationService).detectLocation(sourceIP, headers);
         verify(geographicConfigResolver).resolveGeographicConfig(key, geoLocation);
         verify(standardConfigResolver).resolveConfig(key);
-        verify(rateLimiterService).isAllowed(key, tokens);
+        verify(rateLimiterService).check(key, tokens);
     }
 
     @Test
@@ -175,7 +176,7 @@ class GeographicRateLimitServiceTest {
         
         when(geoLocationService.detectLocation(sourceIP, headers)).thenReturn(geoLocation);
         when(geographicConfigResolver.resolveGeographicConfig(key, geoLocation)).thenReturn(geographicConfig);
-        when(rateLimiterService.isAllowed(anyString(), eq(tokens), eq(geographicConfig))).thenReturn(false);
+        when(rateLimiterService.check(anyString(), eq(tokens), eq(geographicConfig))).thenReturn(new LimitResult(false, 10, 0, 500, 5000));
 
         // When
         GeographicRateLimitResponse response = geographicRateLimitService.checkGeographicRateLimit(key, sourceIP, tokens, headers);
@@ -195,6 +196,7 @@ class GeographicRateLimitServiceTest {
     void testCheckGeographicRateLimit_WithRateLimitRequest() {
         // Given
         RateLimitRequest request = new RateLimitRequest("api:user:456", 2);
+        when(rateLimiterService.check("api:user:456", 2)).thenReturn(new LimitResult(false, 10, 0, 500, 5000));
         String sourceIP = "192.168.1.1";
         Map<String, String> headers = new HashMap<>();
         
@@ -220,6 +222,7 @@ class GeographicRateLimitServiceTest {
         clientInfo.setHeaders(clientHeaders);
         
         RateLimitRequest request = new RateLimitRequest("api:user:789", 1);
+        when(rateLimiterService.check("api:user:789", 1)).thenReturn(new LimitResult(false, 10, 0, 500, 5000));
         request.setClientInfo(clientInfo);
         
         String originalSourceIP = "192.168.1.1";
@@ -255,7 +258,7 @@ class GeographicRateLimitServiceTest {
         
         when(geoLocationService.detectLocation(sourceIP, headers)).thenThrow(new RuntimeException("Geolocation error"));
         when(standardConfigResolver.resolveConfig(key)).thenReturn(standardConfig);
-        when(rateLimiterService.isAllowed(key, tokens)).thenReturn(true);
+        when(rateLimiterService.check(key, tokens)).thenReturn(new LimitResult(true, 10, 9, 0, 500));
 
         // When
         GeographicRateLimitResponse response = geographicRateLimitService.checkGeographicRateLimit(key, sourceIP, tokens, headers);
@@ -270,7 +273,7 @@ class GeographicRateLimitServiceTest {
         
         verify(geoLocationService).detectLocation(sourceIP, headers);
         verify(standardConfigResolver).resolveConfig(key);
-        verify(rateLimiterService).isAllowed(key, tokens);
+        verify(rateLimiterService).check(key, tokens);
     }
 
     @Test
@@ -371,14 +374,14 @@ class GeographicRateLimitServiceTest {
         
         when(geoLocationService.detectLocation(sourceIP, headers)).thenReturn(geoLocation);
         when(geographicConfigResolver.resolveGeographicConfig(key, geoLocation)).thenReturn(geographicConfig);
-        when(rateLimiterService.isAllowed(anyString(), eq(tokens), eq(geographicConfig))).thenReturn(true);
+        when(rateLimiterService.check(anyString(), eq(tokens), eq(geographicConfig))).thenReturn(new LimitResult(true, 10, 9, 0, 500));
 
         // When
         geographicRateLimitService.checkGeographicRateLimit(key, sourceIP, tokens, headers);
 
         // Then
         // Verify that the geographic key is created properly (starts with geo: and contains country and compliance zone)
-        verify(rateLimiterService).isAllowed(argThat(geographicKey -> 
+        verify(rateLimiterService).check(argThat(geographicKey -> 
             geographicKey.startsWith("geo:DE:GDPR:") &&
             geographicKey.endsWith(":" + key)
         ), eq(tokens), eq(geographicConfig));

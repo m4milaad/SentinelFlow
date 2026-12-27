@@ -63,7 +63,8 @@ public class RateLimitConfigController {
             configuration.getCleanupIntervalMs(),
             configuration.getAlgorithm(),
             configuration.getKeys(),
-            configuration.getPatterns()
+            configuration.getPatterns(),
+            configuration.isTestMode()
         );
         return ResponseEntity.ok(response);
     }

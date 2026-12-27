@@ -13,7 +13,7 @@ import {
 import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import type { Limit } from "@/lib/limits";
-import { LimitFields, limitSchema } from "./LimitFields";
+import { LimitFields, limitSchema, TestModeField } from "./LimitFields";
 
 export type LimitKind = "key" | "pattern";
 
@@ -50,11 +50,12 @@ export const LimitDialog = ({ kind, name = "", lockName, limit, onClose, onSave 
       capacity: limit?.capacity ?? 10,
       refillRate: limit?.refillRate ?? 5,
       algorithm: (limit?.algorithm ?? "TOKEN_BUCKET") as z.infer<typeof limitSchema>["algorithm"],
+      testMode: limit?.testMode,
     },
   });
 
-  const submit = form.handleSubmit(async ({ name: newName, capacity, refillRate, algorithm }) => {
-    if (await onSave(newName, { capacity, refillRate, algorithm })) onClose();
+  const submit = form.handleSubmit(async ({ name: newName, ...newLimit }) => {
+    if (await onSave(newName, newLimit)) onClose();
   });
 
   return (
@@ -83,6 +84,7 @@ export const LimitDialog = ({ kind, name = "", lockName, limit, onClose, onSave 
               />
             )}
             <LimitFields />
+            <TestModeField />
             <DialogFooter>
               <Button type="button" variant="outline" onClick={onClose}>
                 Cancel

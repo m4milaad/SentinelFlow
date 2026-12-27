@@ -14,11 +14,14 @@ import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 
 @Service
 public class RateLimiterService {
 
     private static final Logger logger = LoggerFactory.getLogger(RateLimiterService.class);
+
+    private static final long VIOLATION_LOG_INTERVAL_NANOS = TimeUnit.SECONDS.toNanos(10);
 
     private final ConfigurationResolver configurationResolver;
     private final long cleanupIntervalMs;
@@ -125,64 +128,82 @@ public class RateLimiterService {
     }
 
     public boolean isAllowed(String key, int tokens) {
-        return isAllowed(key, tokens, effectiveConfig(key));
+        return check(key, tokens).allowed();
     }
 
     /**
      * Check a key against the given limits instead of the ones configured for it.
      */
     public boolean isAllowed(String key, int tokens, RateLimitConfig config) {
+        return check(key, tokens, config).allowed();
+    }
+
+    /** Like {@link #isAllowed(String, int)}, with what is left and how long to wait. */
+    public LimitResult check(String key, int tokens) {
+        return check(key, tokens, effectiveConfig(key));
+    }
+
+    /** Like {@link #isAllowed(String, int, RateLimitConfig)}, with what is left and how long to wait. */
+    public LimitResult check(String key, int tokens, RateLimitConfig config) {
         if (tokens <= 0) {
             logger.warn("Invalid token request: key={}, tokens={}", key, tokens);
-            return false;
+            return LimitResult.refused(config.getCapacity(), -1);
         }
 
         long startTime = System.currentTimeMillis();
         BucketHolder holder = getOrCreateHolder(key, config);
         holder.updateAccessTime();
-        boolean allowed = distributedService != null
-            ? distributedService.isAllowed(key, tokens, config)
-            : holder.tryConsume(tokens);
-        long processingTime = System.currentTimeMillis() - startTime;
-        
-        // Structured logging for rate limit events
-        if (allowed) {
-            logger.debug("Rate limit ALLOWED: key={}, tokens_requested={}, remaining_tokens={}, processing_time_ms={}", 
-                    key, tokens, getCurrentTokens(holder), processingTime);
-        } else {
-            logger.warn("Rate limit VIOLATED: key={}, tokens_requested={}, available_tokens={}, capacity={}, refill_rate={}, processing_time_ms={}", 
-                    key, tokens, getCurrentTokens(holder), holder.config.getCapacity(), 
-                    holder.config.getRefillRate(), processingTime);
-            
-            // Add rate limit violation context to MDC
-            MDC.put("rate_limit_violation", "true");
-            MDC.put("rate_limit_key", key);
-            MDC.put("rate_limit_tokens_requested", String.valueOf(tokens));
-            MDC.put("rate_limit_available_tokens", String.valueOf(getCurrentTokens(holder)));
-            try {
-                logger.info("Rate limit violation details captured for analysis");
-            } finally {
-                // Clear rate limit specific MDC entries
-                MDC.remove("rate_limit_violation");
-                MDC.remove("rate_limit_key");
-                MDC.remove("rate_limit_tokens_requested");
-                MDC.remove("rate_limit_available_tokens");
-            }
+        LimitResult result = distributedService != null
+            ? distributedService.check(key, tokens, config)
+            : holder.rateLimiter.check(tokens, true);
+        if (config.isTestMode()) {
+            result = result.inTestMode();
         }
-        
+        long processingTime = System.currentTimeMillis() - startTime;
+
+        if (result.allowed() && !result.wouldBlock()) {
+            logger.debug("Rate limit ALLOWED: key={}, tokens_requested={}, remaining_tokens={}, processing_time_ms={}",
+                    key, tokens, result.remaining(), processingTime);
+        } else {
+            logViolation(key, tokens, holder, result, processingTime);
+        }
+
         // Record metrics if available
         if (metricsService != null) {
-            if (allowed) {
+            if (result.allowed()) {
                 metricsService.recordAllowedRequest(key);
             } else {
                 metricsService.recordDeniedRequest(key);
             }
+            if (result.wouldBlock()) {
+                metricsService.recordWouldBlock(key);
+            }
             metricsService.recordProcessingTime(key, processingTime);
         }
-        
-        return allowed;
+
+        return result;
     }
-    
+
+    /** One line per key and interval, so a flood of refused requests is not a flood of log lines. */
+    private void logViolation(String key, int tokens, BucketHolder holder, LimitResult result, long processingTime) {
+        long violations = holder.violations.incrementAndGet();
+        long now = System.nanoTime();
+        long nextLog = holder.nextViolationLog.get();
+        if ((nextLog != 0 && now - nextLog < 0)
+                || !holder.nextViolationLog.compareAndSet(nextLog, now + VIOLATION_LOG_INTERVAL_NANOS)) {
+            return;
+        }
+        // Structured fields for log analysis, the message carries the same for people
+        try (var _ = MDC.putCloseable("rate_limit_violation", "true");
+             var _ = MDC.putCloseable("rate_limit_key", key);
+             var _ = MDC.putCloseable("rate_limit_tokens_requested", String.valueOf(tokens));
+             var _ = MDC.putCloseable("rate_limit_available_tokens", String.valueOf(result.remaining()))) {
+            logger.warn("Rate limit VIOLATED{}: key={}, tokens_requested={}, available_tokens={}, capacity={}, refill_rate={}, violations={}, processing_time_ms={}",
+                    result.wouldBlock() ? " (test mode, allowed)" : "", key, tokens, result.remaining(),
+                    holder.config.getCapacity(), holder.config.getRefillRate(), violations, processingTime);
+        }
+    }
+
     private BucketHolder getOrCreateHolder(String key, RateLimitConfig config) {
         BucketHolder existing = buckets.get(key);
         if (existing != null && existing.config.equals(config)) {
@@ -197,27 +218,10 @@ public class RateLimiterService {
             if (old == null && metricsService != null) {
                 metricsService.recordBucketCreation(k);
             }
-            return new BucketHolder(
-                InMemoryRateLimiterBackend.createRateLimiter(config, old != null ? old.rateLimiter : null), config);
+            // With Redis the holder only remembers that the key is in use
+            return new BucketHolder(distributedService != null ? null
+                : InMemoryRateLimiterBackend.createRateLimiter(config, old != null ? old.rateLimiter : null), config);
         });
-    }
-
-    /**
-     * Get current token count for logging purposes.
-     */
-    private int getCurrentTokens(BucketHolder holder) {
-        if (distributedService != null) {
-            return -1; // The count is in Redis, not worth another round trip for a log line
-        }
-        if (holder.rateLimiter instanceof TokenBucket) {
-            return ((TokenBucket) holder.rateLimiter).getCurrentTokens();
-        } else if (holder.rateLimiter instanceof FixedWindow) {
-            return ((FixedWindow) holder.rateLimiter).getCurrentTokens();
-        } else if (holder.rateLimiter instanceof LeakyBucket) {
-            return ((LeakyBucket) holder.rateLimiter).getCurrentTokens();
-        }
-        // For other algorithms, return -1 to indicate unavailable
-        return -1;
     }
 
     private void startCleanupTask() {
@@ -337,6 +341,8 @@ public class RateLimiterService {
         final RateLimiter rateLimiter;
         final RateLimitConfig config;
         volatile long lastAccessTime;
+        final AtomicLong violations = new AtomicLong();
+        final AtomicLong nextViolationLog = new AtomicLong();
 
         public BucketHolder(RateLimiter rateLimiter, RateLimitConfig config) {
             this.rateLimiter = rateLimiter;
@@ -348,10 +354,6 @@ public class RateLimiterService {
             this.lastAccessTime = System.currentTimeMillis();
         }
         
-        boolean tryConsume(int tokens) {
-            return rateLimiter.tryConsume(tokens);
-        }
-
         public RateLimitConfig getConfig() {
             return config;
         }

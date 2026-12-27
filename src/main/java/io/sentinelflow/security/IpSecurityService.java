@@ -2,11 +2,14 @@ package io.sentinelflow.security;
 
 import io.sentinelflow.config.SecurityConfiguration;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.web.util.matcher.IpAddressMatcher;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
+import jakarta.annotation.PostConstruct;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Stream;
 import java.util.regex.Pattern;
 
 @Service
@@ -38,6 +41,13 @@ public class IpSecurityService {
     @Autowired
     public IpSecurityService(SecurityConfiguration securityConfiguration) {
         this.securityConfiguration = securityConfiguration;
+    }
+
+    /** A wrong range stops the start instead of every later request. */
+    @PostConstruct
+    void checkRanges() {
+        Stream.concat(securityConfiguration.getIp().getWhitelist().stream(), securityConfiguration.getIp().getBlacklist().stream())
+            .filter(entry -> entry.contains("/")).forEach(IpAddressMatcher::new);
     }
 
     /**
@@ -72,6 +82,9 @@ public class IpSecurityService {
      * comparison for values that are not parseable IP addresses.
      */
     private boolean containsIp(List<String> configuredIps, String ipAddress) {
+        if (configuredIps.isEmpty()) {
+            return false;
+        }
         if (configuredIps.contains(ipAddress)) {
             return true;
         }
@@ -82,7 +95,9 @@ public class IpSecurityService {
         }
 
         for (String configuredIp : configuredIps) {
-            if (normalizedAddress.equals(normalize(configuredIp))) {
+            if (configuredIp.contains("/")
+                    ? new IpAddressMatcher(configuredIp).matches(normalizedAddress)
+                    : normalizedAddress.equals(normalize(configuredIp))) {
                 return true;
             }
         }

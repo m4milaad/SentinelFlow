@@ -145,6 +145,21 @@ public class IpSecurityServiceTest {
     }
 
     @Test
+    public void aRangeCoversItsAddresses() {
+        securityConfiguration.getIp().setWhitelist(Arrays.asList("192.168.1.0/24", "2001:db8::/32"));
+        securityConfiguration.getIp().setBlacklist(Arrays.asList("192.168.1.64/26"));
+
+        assertTrue(ipSecurityService.isIpAllowed("192.168.1.7"));
+        assertTrue(ipSecurityService.isIpAllowed("::ffff:192.168.1.7"));
+        assertTrue(ipSecurityService.isIpAllowed("2001:db8:1::1"));
+        assertFalse(ipSecurityService.isIpAllowed("192.168.1.70"));
+        assertFalse(ipSecurityService.isIpAllowed("192.168.2.7"));
+        assertFalse(ipSecurityService.isIpAllowed("not-an-ip"));
+        securityConfiguration.getIp().setBlacklist(Arrays.asList("192.168.1.0/99"));
+        assertThrows(IllegalArgumentException.class, ipSecurityService::checkRanges);
+    }
+
+    @Test
     public void testNonIpValuesFallBackToRawStringComparisonWithoutDnsLookup() {
         // Values that are not valid IP literals must never trigger a DNS
         // lookup; they can only match via exact string equality.

@@ -24,7 +24,7 @@ This will:
 - Configure networking between services
 - Set up health checks for both services
 
-The application will be available at `http://localhost:8080`
+The API and the dashboard are at `http://localhost:8080`. Sign in with `admin` and your `ADMIN_PASSWORD`.
 
 ### 2. Development Mode
 
@@ -76,6 +76,7 @@ ADMIN_JWT_SIGNING_KEY=...             # At least 32 bytes; the same on every ins
 # Rate Limiter Configuration
 RATELIMITER_CAPACITY=10               # Default bucket capacity
 RATELIMITER_REFILLRATE=2              # Default refill rate
+RATELIMITER_REDIS_ON_FAILURE=LOCAL    # While Redis is down: LOCAL, ALLOW or BLOCK
 ```
 
 ### Profiles
@@ -131,8 +132,9 @@ curl -H "Authorization: Bearer $TOKEN" http://localhost:8080/metrics
 
 The Dockerfile uses a multi-stage build:
 
-1. **Build Stage**: Uses `eclipse-temurin:25-jdk` to compile the application
-2. **Runtime Stage**: Uses a pinned `eclipse-temurin:25-jre-alpine` image for a smaller image and reduced OS-package attack surface
+1. **Dashboard Stage**: Uses `node` to build the dashboard
+2. **Build Stage**: Uses `eclipse-temurin:25-jdk` to compile the application with the dashboard inside
+3. **Runtime Stage**: Uses a pinned `eclipse-temurin:25-jre-alpine` image for a smaller image and reduced OS-package attack surface
 
 ### Security Features
 

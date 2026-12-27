@@ -91,6 +91,7 @@ public class SavedLimits {
         putDefault("refillRate", change.getRefillRate());
         putDefault("cleanupIntervalMs", change.getCleanupIntervalMs());
         putDefault("algorithm", change.getAlgorithm());
+        putDefault("testMode", change.getTestMode());
         load();
     }
 
@@ -135,6 +136,8 @@ public class SavedLimits {
                 saved.getOrDefault("cleanupIntervalMs", String.valueOf(configuredDefault.getCleanupIntervalMs()))));
             configuration.setAlgorithm(RateLimitAlgorithm.valueOf(
                 saved.getOrDefault("algorithm", configuredDefault.getAlgorithm().name())));
+            configuration.setTestMode(Boolean.parseBoolean(
+                saved.getOrDefault("testMode", String.valueOf(configuredDefault.isTestMode()))));
         } catch (IllegalArgumentException e) {
             logger.warn("Ignoring the unreadable saved default limit: {}", e.getMessage());
         }

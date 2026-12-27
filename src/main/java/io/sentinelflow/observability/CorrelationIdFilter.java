@@ -13,6 +13,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.regex.Pattern;
 
 /**
@@ -77,7 +78,7 @@ public class CorrelationIdFilter extends OncePerRequestFilter {
     private String extractOrGenerateCorrelationId(HttpServletRequest request) {
         String correlationId = request.getHeader(CORRELATION_ID_HEADER);
         if (!isSafeId(correlationId)) {
-            correlationId = UUID.randomUUID().toString();
+            correlationId = newId();
         }
         return correlationId;
     }
@@ -85,7 +86,7 @@ public class CorrelationIdFilter extends OncePerRequestFilter {
     private String extractOrGenerateTraceId(HttpServletRequest request) {
         String traceId = request.getHeader(TRACE_ID_HEADER);
         if (!isSafeId(traceId)) {
-            traceId = UUID.randomUUID().toString();
+            traceId = newId();
         }
         return traceId;
     }
@@ -103,7 +104,13 @@ public class CorrelationIdFilter extends OncePerRequestFilter {
         return value == null ? null : value.replaceAll("[\\r\\n]", "");
     }
     
+    /** Nothing secret, so it needs no secure random source, for which all requests would have to queue. */
+    private static String newId() {
+        ThreadLocalRandom random = ThreadLocalRandom.current();
+        return new UUID(random.nextLong(), random.nextLong()).toString();
+    }
+
     private String generateSpanId() {
-        return UUID.randomUUID().toString().substring(0, 8);
+        return newId().substring(0, 8);
     }
 }

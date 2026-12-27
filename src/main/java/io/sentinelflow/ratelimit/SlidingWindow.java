@@ -35,32 +35,35 @@ public class SlidingWindow implements RateLimiter {
         this.currentCount = new AtomicInteger(0);
     }
     
-    /**
-     * Attempts to consume the specified number of tokens.
-     * @param tokens Number of tokens to consume
-     * @return true if tokens were successfully consumed, false otherwise
-     */
     @Override
-    public synchronized boolean tryConsume(int tokens) {
-        if (tokens <= 0) {
-            return false;
-        }
-        
+    public synchronized LimitResult check(int tokens, boolean charge) {
         long currentTime = System.currentTimeMillis();
         cleanupExpiredRequests(currentTime);
-        
-        int currentUsage = currentCount.get();
-        if (currentUsage + tokens > capacity) {
-            return false;
+
+        boolean allowed = tokens > 0 && currentCount.get() + tokens <= capacity;
+        if (allowed && charge) {
+            requests.addLast(new RequestRecord(currentTime, tokens));
+            currentCount.addAndGet(tokens);
         }
-        
-        // Add the new request
-        requests.addLast(new RequestRecord(currentTime, tokens));
-        currentCount.addAndGet(tokens);
-        
-        return true;
+        int free = Math.max(0, capacity - currentCount.get());
+        return new LimitResult(allowed, capacity, free, allowed ? 0 : timeUntilFree(tokens - free, tokens, currentTime),
+            free < capacity ? windowSizeMs : 0);
     }
-    
+
+    /** The oldest requests leave the window first, so add them up until enough has left. */
+    private long timeUntilFree(int missing, int tokens, long currentTime) {
+        if (tokens <= 0) {
+            return 0;
+        }
+        for (RequestRecord request : requests) {
+            missing -= request.tokens;
+            if (missing <= 0) {
+                return request.timestamp + windowSizeMs - currentTime + 1;
+            }
+        }
+        return -1;
+    }
+
     /**
      * Remove requests that are outside the sliding window.
      */

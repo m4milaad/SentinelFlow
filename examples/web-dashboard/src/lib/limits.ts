@@ -4,6 +4,8 @@ export interface Limit {
   capacity: number;
   refillRate: number;
   algorithm: string;
+  /** Counts, but lets every request through */
+  testMode?: boolean;
 }
 
 export interface ResolvedLimit extends Limit {
@@ -36,6 +38,7 @@ export const resolveLimit = (key: string, config: RateLimiterConfig): ResolvedLi
     capacity: limit.capacity || config.capacity,
     refillRate: limit.refillRate || config.refillRate,
     algorithm: limit.algorithm || config.algorithm,
+    testMode: limit.testMode, // not taken from the default limit, as on the server
   });
 
   const own = config.keyConfigs?.[key];
@@ -46,5 +49,5 @@ export const resolveLimit = (key: string, config: RateLimiterConfig): ResolvedLi
     .sort(([a], [b]) => b.length - a.length || (a < b ? 1 : -1));
   if (match) return { ...withDefaults(match[1]), source: "pattern", pattern: match[0] };
 
-  return { ...withDefaults({}), source: "default" };
+  return { ...withDefaults(config), source: "default" };
 };

@@ -57,6 +57,15 @@ public class ApiKeyService {
         return valid || registry.find(apiKey) != null;
     }
 
+    /** Whether an API key is limited to other rate limit keys than this one. Keys from API_KEYS are not limited. */
+    public boolean isOutOfScope(String apiKey, String rateLimitKey) {
+        if (!isApiKeyRequired() || !StringUtils.hasText(apiKey)) {
+            return false;
+        }
+        ApiKey managed = registry.find(apiKey);
+        return managed != null && !managed.allows(rateLimitKey);
+    }
+
     /** The id to record a caller under, or null without a valid API key. Never the secret itself. */
     public String idOf(String apiKey) {
         if (!StringUtils.hasText(apiKey)) {

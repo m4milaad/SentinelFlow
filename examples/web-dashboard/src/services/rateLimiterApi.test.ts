@@ -82,6 +82,7 @@ it("sends only the filters that are set", async () => {
 it("leaves out keys whose adaptive status cannot be read", async () => {
   mockServer({
     "GET /admin/keys": { keys: [{ key: "a" }, { key: "b" }] },
+    "GET /api/ratelimit/adaptive/overrides": [],
     "GET /api/ratelimit/adaptive/a/status": { key: "a" },
   });
   await expect(rateLimiterApi.getAdaptiveStatusForAllKeys()).resolves.toEqual([{ key: "a" }]);

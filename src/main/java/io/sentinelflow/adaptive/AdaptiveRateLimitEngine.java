@@ -1,19 +1,29 @@
 package io.sentinelflow.adaptive;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import io.sentinelflow.ratelimit.ConfigurationResolver;
 import io.sentinelflow.ratelimit.RateLimitConfig;
+import io.sentinelflow.storage.InMemorySharedStore;
+import io.sentinelflow.storage.SavedMap;
+import io.sentinelflow.storage.SharedStore;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import tools.jackson.databind.ObjectMapper;
 
 import java.time.Instant;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 
 /**
  * Main adaptive rate limiting engine that coordinates all components
@@ -24,7 +34,7 @@ public class AdaptiveRateLimitEngine {
     private static final Logger logger = LoggerFactory.getLogger(AdaptiveRateLimitEngine.class);
     
     private final TrafficPatternAnalyzer trafficAnalyzer;
-    private final SystemMetricsCollector metricsCollector;
+    private HealthReports healthReports = new HealthReports(new InMemorySharedStore(), new ObjectMapper());
     private final UserBehaviorModeler behaviorModeler;
     private final AnomalyDetector anomalyDetector;
     private final AdaptiveMLModel adaptiveModel;
@@ -32,7 +42,8 @@ public class AdaptiveRateLimitEngine {
     
     // Store adaptive configurations and overrides
     private final Map<String, AdaptedLimits> adaptedLimits = new ConcurrentHashMap<>();
-    private final Map<String, AdaptationOverride> manualOverrides = new ConcurrentHashMap<>();
+    private SavedMap<AdaptationOverride> manualOverrides = savedOverrides(new InMemorySharedStore(), new ObjectMapper());
+    private Set<String> lastLevels = Set.of();
     
     // Track active keys that need evaluation
     private final Map<String, Long> trackedKeys = new ConcurrentHashMap<>(); // key -> last request time
@@ -48,7 +59,6 @@ public class AdaptiveRateLimitEngine {
     
     public AdaptiveRateLimitEngine(
             TrafficPatternAnalyzer trafficAnalyzer,
-            SystemMetricsCollector metricsCollector,
             UserBehaviorModeler behaviorModeler,
             AnomalyDetector anomalyDetector,
             AdaptiveMLModel adaptiveModel,
@@ -61,7 +71,6 @@ public class AdaptiveRateLimitEngine {
             @Value("${ratelimiter.adaptive.max-capacity:100000}") int maxCapacity) {
         
         this.trafficAnalyzer = trafficAnalyzer;
-        this.metricsCollector = metricsCollector;
         this.behaviorModeler = behaviorModeler;
         this.anomalyDetector = anomalyDetector;
         this.adaptiveModel = adaptiveModel;
@@ -77,6 +86,49 @@ public class AdaptiveRateLimitEngine {
                    enabled, evaluationIntervalMs);
     }
     
+    /** Overrides survive a restart, and together with the health reports they reach every instance. */
+    @Autowired(required = false)
+    public void setStore(SharedStore store, ObjectMapper json) {
+        manualOverrides = savedOverrides(store, json);
+        manualOverrides.reload();
+        healthReports = new HealthReports(store, json);
+    }
+
+    public void reportHealth(HealthReport report) {
+        healthReports.add(report);
+    }
+
+    /** What services reported in the last minute, newest first. */
+    public List<HealthReport> currentHealth() {
+        return healthReports.current();
+    }
+
+    private static SavedMap<AdaptationOverride> savedOverrides(SharedStore store, ObjectMapper json) {
+        return new SavedMap<>(store, json, "adaptive:overrides", AdaptationOverride.class);
+    }
+
+    /**
+     * Fetches what other instances were told. A service that becomes overloaded or recovers is acted on at once,
+     * not only at the next regular evaluation.
+     */
+    @Scheduled(fixedDelay = 5000, initialDelay = 5000)
+    public void followReports() {
+        manualOverrides.reload();
+        if (!enabled) {
+            return;
+        }
+        healthReports.reload();
+        List<HealthReport> current = healthReports.current();
+        Set<String> levels = current.stream().map(HealthReport::keys).distinct().map(keys -> {
+            SystemHealth health = healthReports.healthFor(keys, current);
+            return keys + " " + health.isStressed() + " " + health.hasRoom();
+        }).collect(Collectors.toSet());
+        if (!levels.equals(lastLevels)) {
+            lastLevels = levels;
+            evaluateAdaptations();
+        }
+    }
+
     /**
      * Evaluate adaptations periodically (every 5 minutes by default)
      */
@@ -89,13 +141,13 @@ public class AdaptiveRateLimitEngine {
         logger.debug("Starting adaptive evaluation cycle");
         forgetIdleKeys();
         
-        // Get all active keys (would need to integrate with RateLimiterService)
         Set<String> activeKeys = getActiveKeys();
+        List<HealthReport> reports = healthReports.current();
         
         int adaptedCount = 0;
         for (String key : activeKeys) {
             try {
-                AdaptationDecision decision = generateAdaptationDecision(key);
+                AdaptationDecision decision = generateAdaptationDecision(key, reports);
                 
                 if (decision.shouldAdapt() && decision.getConfidence() >= minConfidenceThreshold) {
                     applyAdaptation(key, decision);
@@ -128,29 +180,25 @@ public class AdaptiveRateLimitEngine {
      * The limits to enforce for a key: manual override, else adapted limits, else {@code config} unchanged.
      */
     public RateLimitConfig applyTo(String key, RateLimitConfig config) {
-        AdaptationOverride override = manualOverrides.get(key);
+        AdaptationOverride override = manualOverrides.values().get(key);
         if (override != null) {
-            return withLimits(config, override.capacity, override.refillRate);
+            return config.withLimits(override.capacity, override.refillRate);
         }
         AdaptedLimits adapted = adaptedLimits.get(key);
         // Ignore an adaptation that was made for limits that have been reconfigured since
         if (adapted != null && adapted.originalCapacity == config.getCapacity()
                 && adapted.originalRefillRate == config.getRefillRate()) {
-            return withLimits(config, adapted.adaptedCapacity, adapted.adaptedRefillRate);
+            return config.withLimits(adapted.adaptedCapacity, adapted.adaptedRefillRate);
         }
         return config;
-    }
-
-    private RateLimitConfig withLimits(RateLimitConfig config, int capacity, int refillRate) {
-        return new RateLimitConfig(capacity, refillRate, config.getCleanupIntervalMs(), config.getAlgorithm());
     }
 
     /**
      * Generate adaptation decision for a key
      */
-    private AdaptationDecision generateAdaptationDecision(String key) {
+    private AdaptationDecision generateAdaptationDecision(String key, List<HealthReport> reports) {
         // Check for manual override
-        if (manualOverrides.containsKey(key)) {
+        if (manualOverrides.values().containsKey(key)) {
             logger.debug("Manual override active for key: {}", key);
             return AdaptationDecision.builder()
                 .shouldAdapt(false)
@@ -164,7 +212,7 @@ public class AdaptiveRateLimitEngine {
         
         // Collect signals from all components
         TrafficPattern pattern = trafficAnalyzer.analyzePattern(key);
-        SystemHealth health = metricsCollector.getCurrentHealth();
+        SystemHealth health = healthReports.healthFor(key, reports);
         UserBehavior behavior = behaviorModeler.getCurrentBehavior(key);
         AnomalyScore anomaly = anomalyDetector.detectAnomalies(key);
         
@@ -228,7 +276,7 @@ public class AdaptiveRateLimitEngine {
         // Include keys with adapted limits
         keys.addAll(adaptedLimits.keySet());
         // Include keys with manual overrides
-        keys.addAll(manualOverrides.keySet());
+        keys.addAll(manualOverrides.values().keySet());
         return keys;
     }
     
@@ -236,7 +284,7 @@ public class AdaptiveRateLimitEngine {
      * Get adaptive status for a key
      */
     public AdaptiveStatusInfo getStatus(String key) {
-        AdaptationOverride override = manualOverrides.get(key);
+        AdaptationOverride override = manualOverrides.values().get(key);
         if (override != null) {
             RateLimitConfig config = configurationResolver.resolveConfig(key);
             return new AdaptiveStatusInfo("OVERRIDE", 1.0, config.getCapacity(), config.getRefillRate(),
@@ -278,6 +326,11 @@ public class AdaptiveRateLimitEngine {
                    key, override.capacity, override.refillRate);
     }
     
+    /** Also those of keys without traffic, which no other list shows. */
+    public Set<String> getOverriddenKeys() {
+        return new TreeSet<>(manualOverrides.values().keySet());
+    }
+
     /**
      * Remove manual override for a key
      */
@@ -368,7 +421,9 @@ public class AdaptiveRateLimitEngine {
         public final int refillRate;
         public final String reason;
         
-        public AdaptationOverride(int capacity, int refillRate, String reason) {
+        @JsonCreator
+        public AdaptationOverride(@JsonProperty("capacity") int capacity, @JsonProperty("refillRate") int refillRate,
+                                  @JsonProperty("reason") String reason) {
             this.capacity = capacity;
             this.refillRate = refillRate;
             this.reason = reason;

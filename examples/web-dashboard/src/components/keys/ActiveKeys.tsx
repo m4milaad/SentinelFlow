@@ -58,6 +58,7 @@ export const ActiveKeys = () => {
       ...key,
       allowed: realtimeMetrics?.keyMetrics[key.key]?.allowedRequests ?? 0,
       rejected: realtimeMetrics?.keyMetrics[key.key]?.deniedRequests ?? 0,
+      wouldBlock: realtimeMetrics?.keyMetrics[key.key]?.wouldBlockRequests ?? 0,
     }))
     .sort((a, b) => b.allowed + b.rejected - (a.allowed + a.rejected));
   const rows = all.filter(({ key }) => key.toLowerCase().includes(search.toLowerCase()));
@@ -123,6 +124,11 @@ export const ActiveKeys = () => {
                     </TableCell>
                     <TableCell className="text-right font-medium">
                       {formatPercent(key.rejected, key.allowed + key.rejected)}
+                      {key.wouldBlock > 0 && (
+                        <span className="block text-sm font-normal text-caution">
+                          {formatPercent(key.wouldBlock, key.allowed + key.rejected)} without test mode
+                        </span>
+                      )}
                     </TableCell>
                     <TableCell className="hidden whitespace-nowrap text-right text-muted-foreground sm:table-cell">
                       {new Date(key.lastAccessTime).toLocaleTimeString()}

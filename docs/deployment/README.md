@@ -428,6 +428,9 @@ kubectl logs -f deployment/rate-limiter
    spring.data.redis.cluster.nodes=redis1:6379,redis2:6379,redis3:6379
    spring.data.redis.cluster.max-redirects=3
    ```
+   Limits, API keys and settings work on a cluster, tested with three nodes. Protect the port between the nodes with TLS or
+   a firewall. When one node fails, every instance uses `ratelimiter.redis.on-failure` for all keys until the cluster works
+   again, so give each node a replica. Limits that several keys share are all on one node.
 
 2. **Application Clustering**:
    - Deploy multiple instances behind load balancer

@@ -1,0 +1,12 @@
+{
+  "name": "sentinelflow-client",
+  "version": "2.0.0",
+  "description": "Asks a SentinelFlow server whether a request is within its rate limit",
+  "license": "MIT",
+  "repository": { "type": "git", "url": "git+https://github.com/m4milaad/SentinelFlow.git", "directory": "clients/node" },
+  "type": "module",
+  "exports": { "types": "./index.d.ts", "default": "./index.js" },
+  "files": ["index.js", "index.d.ts"],
+  "engines": { "node": ">=20" },
+  "scripts": { "test": "node --test" }
+}

@@ -60,10 +60,36 @@ ratelimiter.cors.allowed-origins=https://app.example.com,https://admin.example.c
 ratelimiter.cors.allowed-origin-patterns=https://*.internal.example.com
 ratelimiter.cors.allowed-methods=GET,POST,PUT,DELETE,OPTIONS,PATCH
 ratelimiter.cors.allowed-headers=Authorization,Content-Type,X-Requested-With,Accept,Origin,Access-Control-Request-Method,Access-Control-Request-Headers,X-Api-Key
-ratelimiter.cors.exposed-headers=X-Correlation-ID,X-Trace-ID,X-Span-ID,X-RateLimit-Limit,X-RateLimit-Remaining,X-RateLimit-Reset
+ratelimiter.cors.exposed-headers=X-Correlation-ID,X-Trace-ID,X-Span-ID,X-RateLimit-Limit,X-RateLimit-Remaining,X-RateLimit-Reset,Retry-After
 ratelimiter.cors.allow-credentials=true
 ratelimiter.cors.max-age=3600
 ```
+
+### Trying a Limit Without Refusing Anything
+
+`testMode` counts what a limit would refuse, but lets everything through. It works for keys, patterns and the default:
+
+```properties
+ratelimiter.patterns.[user\:*].testMode=true
+```
+
+### When Redis Fails
+
+`ratelimiter.redis.on-failure` (or `RATELIMITER_REDIS_ON_FAILURE`) says what checks answer until Redis is back:
+
+| Value | Effect |
+|---|---|
+| `LOCAL` (default) | Each instance counts in its own memory. With 3 instances a caller can get up to 3 times the limit |
+| `ALLOW` | Everything is allowed |
+| `BLOCK` | Everything is refused with `429` |
+
+### Allowed Addresses
+
+`ratelimiter.security.ip.whitelist` and `blacklist` (comma-separated) take addresses and ranges such as `10.0.0.0/8` or `2001:db8::/32`. They apply to the checks. Outside the `production` profile the whitelist is `127.0.0.1,::1`, so set it (empty for every address) when callers run on other machines.
+
+### Change Log
+
+`ratelimiter.change-log.max-entries` (default 2000) is how many changes by admins are kept for `/admin/changes` and the dashboard. Each is also written to the log.
 
 ### Access Log
 
@@ -100,7 +126,7 @@ already used stay used.
   Redis uses `application.properties` until Redis is back.
 - With `ratelimiter.redis.enabled=false`, changes stay in memory and are lost on restart.
 
-Schedules work the same way (`sentinel:schedules`).
+Schedules (`sentinel:schedules`), geographic rules (`sentinel:geographic:rules`) and adaptive overrides (`sentinel:adaptive:overrides`) work the same way.
 
 ### Get Current Configuration
 
@@ -210,7 +236,7 @@ curl -X POST http://localhost:8080/api/ratelimit/check \
 
 ### Available Algorithms
 
-The rate limiter supports four algorithms, each optimized for different scenarios:
+The rate limiter supports these algorithms, each optimized for different scenarios:
 
 #### TOKEN_BUCKET (Default)
 - **Best for**: General API rate limiting with burst handling

@@ -16,6 +16,7 @@ const LoadTesting = lazy(() => import("./pages/LoadTesting"));
 const Analytics = lazy(() => import("./pages/Analytics"));
 const ApiKeys = lazy(() => import("./pages/ApiKeys"));
 const Adaptive = lazy(() => import("./pages/Adaptive"));
+const Changes = lazy(() => import("./pages/Changes"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 
 const routes = {
@@ -27,6 +28,7 @@ const routes = {
   "/analytics": Analytics,
   "/api-keys": ApiKeys,
   "/adaptive": Adaptive,
+  "/changes": Changes,
 } as const;
 
 const AppRoute = () => {

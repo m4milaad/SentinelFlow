@@ -37,14 +37,13 @@ public class TokenBucket implements RateLimiter {
     }
 
     @Override
-    public synchronized boolean tryConsume(int tokens) {
+    public synchronized LimitResult check(int tokens, boolean charge) {
         refill();
-        if (tokens <= 0 || tokens > currentTokens) {
-            return false;
+        boolean allowed = tokens > 0 && tokens <= currentTokens;
+        if (allowed && charge) {
+            currentTokens -= tokens;
         }
-
-        currentTokens -= tokens;
-        return true;
+        return LimitResult.ofRate(allowed, tokens, capacity, currentTokens, refillRate);
     }
 
     private synchronized void refill() {

@@ -1,5 +1,6 @@
 package io.sentinelflow.models;
 
+import io.sentinelflow.ratelimit.LimitResult;
 import io.sentinelflow.ratelimit.RateLimitConfig;
 
 /**
@@ -26,6 +27,15 @@ public class GeographicRateLimitResponse extends RateLimitResponse {
                                      GeoLocation geoLocation, String appliedRule, 
                                      RateLimitConfig appliedLimits, String fallbackReason) {
         super(key, tokensRequested, allowed);
+        this.geoLocation = geoLocation;
+        this.appliedRule = appliedRule;
+        this.appliedLimits = appliedLimits;
+        this.fallbackReason = fallbackReason;
+    }
+
+    public GeographicRateLimitResponse(String key, int tokensRequested, LimitResult result, GeoLocation geoLocation,
+                                       String appliedRule, RateLimitConfig appliedLimits, String fallbackReason) {
+        super(key, tokensRequested, result);
         this.geoLocation = geoLocation;
         this.appliedRule = appliedRule;
         this.appliedLimits = appliedLimits;

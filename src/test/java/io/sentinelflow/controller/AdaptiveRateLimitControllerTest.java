@@ -27,7 +27,7 @@ class AdaptiveRateLimitControllerTest {
     
     @BeforeEach
     void setUp() {
-        controller = new AdaptiveRateLimitController(adaptiveEngine);
+        controller = new AdaptiveRateLimitController(adaptiveEngine, null, null, null);
         // Set default test configuration values
         ReflectionTestUtils.setField(controller, "adaptiveEnabled", false);
         ReflectionTestUtils.setField(controller, "evaluationIntervalMs", 300000L);

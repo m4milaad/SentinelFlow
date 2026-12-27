@@ -114,15 +114,17 @@ for i in {1..300}; do
 done
 wait
 
-# Step 3: When backend degrades (simulated by system metrics)
-# The adaptive system will detect high CPU or response times
-# and automatically reduce limits
+# Step 3: The backend says that it is overloaded. A report counts for one minute
+curl -X POST http://localhost:8080/api/ratelimit/adaptive/health \
+  -H "X-Api-Key: $API_KEY" -H "Content-Type: application/json" \
+  -d '{"keys": "api:backend", "instance": "backend-1", "cpuUtilization": 0.82, "responseTimeP95Ms": 2100}'
+sleep 6
 
 # Check current status
 curl -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/ratelimit/adaptive/api:backend/status | jq '.adaptiveStatus.reasoning'
 
-# Expected reasoning might include:
-# "System under stress - CPU: 82%, Response Time P95: 2100ms"
+# "decision": "The service reports that it is overloaded"
+# "systemMetrics": "CPU: 82.0%, Response Time P95: 2100ms, Error Rate: not reported"
 ```
 
 ## Manual Override Example
@@ -379,7 +381,7 @@ curl -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/ratelimit/adapt
 # Example output:
 {
   "decision": "System stable with available capacity",
-  "systemMetrics": "CPU: 45.0%, Memory: 60.0%, Response Time P95: 150ms",
+  "systemMetrics": "CPU: 45.0%, Response Time P95: 150ms, Error Rate: 0.050%",
   "trafficTrend": "Direction: INCREASING, Volatility: MEDIUM",
   "anomaly": "No anomalies detected",
   "userBehavior": "Avg Rate: 8.5 req/s, Burstiness: 0.85"

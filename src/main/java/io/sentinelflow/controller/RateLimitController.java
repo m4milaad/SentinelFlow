@@ -12,7 +12,9 @@ import io.sentinelflow.models.RateLimitResponse;
 import io.sentinelflow.models.CompositeRateLimitResponse;
 import io.sentinelflow.models.GeographicRateLimitResponse;
 import io.sentinelflow.ratelimit.RateLimiterService;
+import io.sentinelflow.ratelimit.CompositeRateLimitConfig;
 import io.sentinelflow.ratelimit.CompositeRateLimiterService;
+import io.sentinelflow.ratelimit.LimitResult;
 import io.sentinelflow.ratelimit.RateLimitAlgorithm;
 import io.sentinelflow.ratelimit.RateLimitConfig;
 import io.sentinelflow.geo.GeographicRateLimitService;
@@ -34,13 +36,19 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
@@ -104,18 +112,18 @@ public class RateLimitController {
                     description = "Request allowed",
                     content = @Content(mediaType = "application/json",
                                      schema = @Schema(implementation = RateLimitResponse.class),
-                                     examples = @ExampleObject("{\"key\":\"user:123\",\"tokensRequested\":1,\"allowed\":true}"))),
+                                     examples = @ExampleObject("{\"key\":\"user:123\",\"tokensRequested\":1,\"allowed\":true,\"limit\":10,\"remaining\":9,\"resetAfterMs\":500}"))),
         @ApiResponse(responseCode = "429", 
                     description = "Rate limit exceeded",
                     content = @Content(mediaType = "application/json",
                                      schema = @Schema(implementation = RateLimitResponse.class),
-                                     examples = @ExampleObject("{\"key\":\"user:123\",\"tokensRequested\":1,\"allowed\":false}"))),
+                                     examples = @ExampleObject("{\"key\":\"user:123\",\"tokensRequested\":1,\"allowed\":false,\"limit\":10,\"remaining\":0,\"retryAfterMs\":320,\"resetAfterMs\":4820}"))),
         @ApiResponse(responseCode = "401", 
                     description = "Invalid API key",
                     content = @Content(mediaType = "application/json",
                                      schema = @Schema(implementation = RateLimitResponse.class))),
         @ApiResponse(responseCode = "403", 
-                    description = "IP address not allowed",
+                    description = "IP address not allowed, or the API key may not be used for this rate limit key",
                     content = @Content(mediaType = "application/json",
                                      schema = @Schema(implementation = RateLimitResponse.class)))
     })
@@ -148,17 +156,73 @@ public class RateLimitController {
         return response;
     }
 
+    /**
+     * The same check for API gateways, which send headers and read the status, and cannot build a JSON body.
+     * Any method, because Envoy repeats the one of the caller.
+     */
+    @RequestMapping("/gateway")
+    @Operation(summary = "Check rate limit for a gateway",
+               description = "For NGINX (auth_request) and Envoy (ext_authz). Answers with an empty body and the rate limit headers.")
+    public ResponseEntity<Void> checkForGateway(
+            @Parameter(description = "The rate limit key. The gateway must set it itself, not pass on what a caller sent")
+            @RequestHeader("X-RateLimit-Key") @NotBlank @Size(max = 512) String key,
+            @RequestHeader(name = "X-RateLimit-Tokens", defaultValue = "1") @Min(1) int tokens,
+            @RequestHeader(name = "X-Api-Key", required = false) String apiKey,
+            @Parameter(description = "The status for a used up limit. NGINX needs 403, as it turns 429 into 500")
+            @RequestParam(name = "limited", defaultValue = "429") @Min(400) @Max(499) int limitedStatus,
+            HttpServletRequest httpRequest) {
+        ResponseEntity<RateLimitResponse> checked =
+            checkRateLimit(new RateLimitRequest(key, tokens, apiKey), httpRequest);
+        boolean limited = checked.getStatusCode().isSameCodeAs(HttpStatus.TOO_MANY_REQUESTS);
+        return ResponseEntity.status(limited ? limitedStatus : checked.getStatusCode().value())
+            .headers(checked.getHeaders())
+            .header("X-RateLimit-Exceeded", String.valueOf(limited))
+            .build();
+    }
+
+    /** Every key that is counted must be within the API key's scope, also those named inside a composite check. */
+    private boolean isOutOfScope(RateLimitRequest request) {
+        String apiKey = request.getApiKey();
+        if (apiKeyService.isOutOfScope(apiKey, request.getKey())) {
+            return true;
+        }
+        CompositeRateLimitConfig composite = request.getCompositeConfig();
+        return composite != null && composite.getLimits() != null && composite.getLimits().stream()
+            .anyMatch(limit -> limit != null && limit.getKey() != null
+                && apiKeyService.isOutOfScope(apiKey, limit.getKey()));
+    }
+
     /** Same limiter as for callers, without what is about the caller: address, API key, blocks. */
     private ResponseEntity<RateLimitResponse> checkForLoadTest(RateLimitRequest request, LoadTestSettings loadTest) {
         String key = request.getKey();
         RateLimitConfig config = rateLimiterService.getKeyConfiguration(key);
         if (loadTest.algorithm() != null) {
             config = new RateLimitConfig(config.getCapacity(), config.getRefillRate(), config.getCleanupIntervalMs(),
-                loadTest.algorithm());
+                loadTest.algorithm(), config.isTestMode());
         }
-        boolean allowed = rateLimiterService.isAllowed(key, request.getTokens(), config);
-        return ResponseEntity.status(allowed ? HttpStatus.OK : HttpStatus.TOO_MANY_REQUESTS)
-            .body(new RateLimitResponse(key, request.getTokens(), allowed));
+        return answer(new RateLimitResponse(key, request.getTokens(),
+            rateLimiterService.check(key, request.getTokens(), config)));
+    }
+
+    /** 200 or 429, with the usual rate limit headers. Times are in seconds from now, rounded up. */
+    private static ResponseEntity<RateLimitResponse> answer(RateLimitResponse response) {
+        ResponseEntity.BodyBuilder answer = ResponseEntity.status(
+            response.isAllowed() ? HttpStatus.OK : HttpStatus.TOO_MANY_REQUESTS);
+        if (response.getLimit() != null) {
+            answer.header("X-RateLimit-Limit", String.valueOf(response.getLimit()));
+            answer.header("X-RateLimit-Remaining", String.valueOf(response.getRemaining()));
+        }
+        if (response.getResetAfterMs() != null) {
+            answer.header("X-RateLimit-Reset", seconds(response.getResetAfterMs()));
+        }
+        if (response.getRetryAfterMs() != null) {
+            answer.header(HttpHeaders.RETRY_AFTER, seconds(response.getRetryAfterMs()));
+        }
+        return answer.body(response);
+    }
+
+    private static String seconds(long milliseconds) {
+        return String.valueOf(Math.ceilDiv(milliseconds, 1000L));
     }
 
     private String algorithmOf(RateLimitRequest request, RateLimitResponse response) {
@@ -187,6 +251,11 @@ public class RateLimitController {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(response);
         }
         
+        if (isOutOfScope(request)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(new RateLimitResponse(request.getKey(), request.getTokens(), false));
+        }
+
         String key = request.getKey();
 
         if (abuseMitigationService.isBlocked(key)) {
@@ -209,9 +278,7 @@ public class RateLimitController {
                     if (adaptiveRateLimitingEnabled) {
                         adaptiveEngine.recordTrafficEvent(key, request.getTokens(), geoResponse.isAllowed());
                     }
-                    return ResponseEntity
-                        .status(geoResponse.isAllowed() ? HttpStatus.OK : HttpStatus.TOO_MANY_REQUESTS)
-                        .body(geoResponse);
+                    return answer(geoResponse);
                 }
             } catch (Exception e) {
                 // Log error but continue with standard rate limiting
@@ -232,18 +299,14 @@ public class RateLimitController {
                 adaptiveEngine.recordTrafficEvent(key, request.getTokens(), compositeResponse.isAllowed());
             }
             
-            if (compositeResponse.isAllowed()) {
-                return ResponseEntity.ok(compositeResponse);
-            } else {
-                return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).body(compositeResponse);
-            }
+            return answer(compositeResponse);
         } else {
             // Standard single-algorithm rate limiting
-            boolean allowed = rateLimiterService.isAllowed(key, request.getTokens());
+            LimitResult result = rateLimiterService.check(key, request.getTokens());
             
             // Record traffic event for adaptive learning
             if (adaptiveRateLimitingEnabled) {
-                adaptiveEngine.recordTrafficEvent(key, request.getTokens(), allowed);
+                adaptiveEngine.recordTrafficEvent(key, request.getTokens(), result.allowed());
             }
             
             // Build adaptive info if enabled
@@ -252,13 +315,7 @@ public class RateLimitController {
                 adaptiveInfo = buildAdaptiveInfo(key);
             }
             
-            RateLimitResponse response = new RateLimitResponse(key, request.getTokens(), allowed, adaptiveInfo);
-            
-            if (allowed) {
-                return ResponseEntity.ok(response);
-            } else {
-                return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).body(response);
-            }
+            return answer(new RateLimitResponse(key, request.getTokens(), result, adaptiveInfo));
         }
     }
     

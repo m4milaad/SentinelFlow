@@ -33,6 +33,16 @@ export interface AdaptiveConfig {
   maxCapacity: number;
 }
 
+/** What a protected service said about itself in the last minute. Null: not reported */
+export interface HealthReport {
+  keys: string;
+  instance: string | null;
+  cpuUtilization: number | null;
+  errorRate: number | null;
+  responseTimeP95Ms: number | null;
+  reportedAt: string;
+}
+
 export interface AdaptiveOverrideRequest {
   capacity: number;
   refillRate: number;

@@ -67,7 +67,7 @@ class ApiDocumentationTest {
         assertThat(openAPI.getInfo()).isNotNull();
         assertThat(openAPI.getInfo().getTitle()).isEqualTo("SentinelFlow API");
         assertThat(openAPI.getInfo().getDescription()).contains("sentinelflow");
-        assertThat(openAPI.getInfo().getVersion()).isEqualTo("1.4.0");
+        assertThat(openAPI.getInfo().getVersion()).isEqualTo(VersionTest.VERSION);
         assertThat(openAPI.getInfo().getContact()).isNotNull();
         assertThat(openAPI.getInfo().getLicense()).isNotNull();
         assertThat(openAPI.getInfo().getLicense().getName()).isEqualTo("MIT License");

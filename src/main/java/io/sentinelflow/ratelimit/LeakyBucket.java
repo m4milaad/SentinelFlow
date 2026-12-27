@@ -69,16 +69,15 @@ public class LeakyBucket implements RateLimiter {
      * Answers at once: the level rises with every accepted token and drains at the leak rate.
      */
     @Override
-    public synchronized boolean tryConsume(int tokens) {
-        if (tokens <= 0 || shutdown) {
-            return false;
-        }
+    public synchronized LimitResult check(int tokens, boolean charge) {
         leak();
-        if (requestQueue.size() + level + tokens > queueCapacity) {
-            return false;
+        double used = requestQueue.size() + level;
+        boolean allowed = tokens > 0 && !shutdown && used + tokens <= queueCapacity;
+        if (allowed && charge) {
+            level += tokens;
+            used += tokens;
         }
-        level += tokens;
-        return true;
+        return LimitResult.ofRate(allowed, tokens, queueCapacity, queueCapacity - used, leakRatePerSecond);
     }
 
     private void leak() {

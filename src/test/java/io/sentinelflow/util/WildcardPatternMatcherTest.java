@@ -90,6 +90,12 @@ class WildcardPatternMatcherTest {
     }
 
     @Test
+    void aStarInTheTextIsAnOrdinaryCharacter() {
+        assertThat(WildcardPatternMatcher.matches("shop:*1", "shop:*")).isTrue();
+        assertThat(WildcardPatternMatcher.matches("*", "shop:*")).isFalse();
+    }
+
+    @Test
     void shouldNotExhibitCatastrophicBacktrackingOnAdversarialPatterns() {
         // Classic ReDoS-style adversarial input: many wildcards followed by a
         // character that never appears in the text, which forces exponential

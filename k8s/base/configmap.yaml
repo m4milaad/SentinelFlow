@@ -39,6 +39,8 @@ data:
     ratelimiter.capacity=10
     ratelimiter.refillRate=2
     ratelimiter.cleanupIntervalMs=60000
+    # While Redis is down: LOCAL (each pod counts in its memory), ALLOW or BLOCK
+    ratelimiter.redis.on-failure=LOCAL
     
     # Actuator Configuration
     management.endpoints.web.exposure.include=health,prometheus,info

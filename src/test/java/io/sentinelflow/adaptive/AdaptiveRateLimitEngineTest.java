@@ -2,6 +2,8 @@ package io.sentinelflow.adaptive;
 
 import io.sentinelflow.ratelimit.ConfigurationResolver;
 import io.sentinelflow.ratelimit.RateLimitConfig;
+import io.sentinelflow.storage.InMemorySharedStore;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -16,9 +18,6 @@ class AdaptiveRateLimitEngineTest {
 
     @Mock
     private TrafficPatternAnalyzer trafficAnalyzer;
-
-    @Mock
-    private SystemMetricsCollector metricsCollector;
 
     @Mock
     private UserBehaviorModeler behaviorModeler;
@@ -38,7 +37,6 @@ class AdaptiveRateLimitEngineTest {
     void setUp() {
         engine = new AdaptiveRateLimitEngine(
             trafficAnalyzer,
-            metricsCollector,
             behaviorModeler,
             anomalyDetector,
             adaptiveModel,
@@ -67,7 +65,6 @@ class AdaptiveRateLimitEngineTest {
         // Create a disabled engine
         AdaptiveRateLimitEngine disabledEngine = new AdaptiveRateLimitEngine(
             trafficAnalyzer,
-            metricsCollector,
             behaviorModeler,
             anomalyDetector,
             adaptiveModel,
@@ -136,7 +133,6 @@ class AdaptiveRateLimitEngineTest {
         // Create a disabled engine
         AdaptiveRateLimitEngine disabledEngine = new AdaptiveRateLimitEngine(
             trafficAnalyzer,
-            metricsCollector,
             behaviorModeler,
             anomalyDetector,
             adaptiveModel,
@@ -153,7 +149,7 @@ class AdaptiveRateLimitEngineTest {
         disabledEngine.evaluateAdaptations();
 
         // Assert - no interactions
-        verifyNoInteractions(metricsCollector, trafficAnalyzer, behaviorModeler, anomalyDetector, adaptiveModel);
+        verifyNoInteractions(trafficAnalyzer, behaviorModeler, anomalyDetector, adaptiveModel);
     }
 
     @Test
@@ -184,6 +180,54 @@ class AdaptiveRateLimitEngineTest {
         assertEquals(500, override.capacity);
         assertEquals(50, override.refillRate);
         assertEquals("Test reason", override.reason);
+    }
+
+    @Test
+    void overridesReachOtherInstancesAndSurviveARestart() {
+        InMemorySharedStore store = new InMemorySharedStore();
+        ObjectMapper json = new ObjectMapper();
+        RateLimitConfig config = new RateLimitConfig(8, 2);
+        when(configurationResolver.resolveConfig("k")).thenReturn(config);
+        engine.setStore(store, json);
+        AdaptiveRateLimitEngine other = newEngine();
+        other.setStore(store, json);
+
+        engine.setOverride("k", new AdaptiveRateLimitEngine.AdaptationOverride(500, 50, "sale"));
+        other.followReports();
+        assertEquals(500, other.applyTo("k", config).getCapacity());
+        assertEquals("OVERRIDE", other.getStatus("k").mode);
+        assertEquals(java.util.Set.of("k"), other.getOverriddenKeys());
+
+        other.removeOverride("k");
+        engine.followReports();
+        assertEquals(config, engine.applyTo("k", config));
+    }
+
+    @Test
+    void anOverloadedServiceLowersItsOwnLimitsOnly() {
+        RateLimitConfig config = new RateLimitConfig(100, 10);
+        when(configurationResolver.resolveConfig(anyString())).thenReturn(config);
+        when(trafficAnalyzer.analyzePattern(anyString())).thenReturn(TrafficPattern.builder().build());
+        when(behaviorModeler.getCurrentBehavior(anyString())).thenReturn(UserBehavior.builder().build());
+        when(anomalyDetector.detectAnomalies(anyString())).thenReturn(AnomalyScore.builder().build());
+        when(adaptiveModel.predict(any(), any(), any(), any(), anyInt(), anyInt())).thenCallRealMethod();
+        engine.recordTrafficEvent("shop:1", 1, true);
+        engine.recordTrafficEvent("blog:1", 1, true);
+
+        engine.reportHealth(new HealthReport("shop:*", "a", 0.1, 0.0, 20.0, null));
+        engine.reportHealth(new HealthReport("shop:*", "b", 0.95, 0.0, 20.0, null));
+        engine.followReports();
+        assertEquals(70, engine.applyTo("shop:1", config).getCapacity());
+        assertEquals(config, engine.applyTo("blog:1", config));
+
+        engine.reportHealth(new HealthReport("shop:*", "b", 0.5, 0.01, 20.0, null));
+        engine.followReports();
+        assertEquals(config, engine.applyTo("shop:1", config));
+    }
+
+    private AdaptiveRateLimitEngine newEngine() {
+        return new AdaptiveRateLimitEngine(trafficAnalyzer, behaviorModeler, anomalyDetector, adaptiveModel,
+            configurationResolver, true, 300000L, 0.7, 2.0, 10, 100000);
     }
 
     @Test

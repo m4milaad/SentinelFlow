@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { toSamples } from "@/lib/reports";
 import { rateLimiterApi } from "@/services/rateLimiterApi";
 import type { AccessLogEntry, ApiKey, NewApiKey, TrafficPoint } from "@/types/management";
@@ -21,9 +22,69 @@ import { AccessLogTable } from "./AccessLogTable";
 const localDay = (date: Date) =>
   `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 
+const toPatterns = (text: string) => text.split(/[\s,]+/).filter(Boolean);
+
+const PatternsField = ({ value, onChange }: { value: string; onChange: (value: string) => void }) => (
+  <div className="space-y-2">
+    <Label htmlFor="api-key-patterns">Works for these keys</Label>
+    <Textarea
+      id="api-key-patterns"
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      placeholder="shop:*"
+      aria-describedby="api-key-patterns-hint"
+    />
+    <p id="api-key-patterns-hint" className="text-sm text-muted-foreground">
+      One per line, * stands for any text. Leave it empty for every key.
+    </p>
+  </div>
+);
+
+export const PatternsDialog = ({ apiKey, onClose, onSaved }: { apiKey: ApiKey; onClose: () => void; onSaved: () => void }) => {
+  const [patterns, setPatterns] = useState(apiKey.patterns.join("\n"));
+  const [saving, setSaving] = useState(false);
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      await rateLimiterApi.setApiKeyPatterns(apiKey.id, toPatterns(patterns));
+      toast.success(`${apiKey.name} saved`);
+      onSaved();
+    } catch (error) {
+      console.error("Failed to change the API key:", error);
+      toast.error(`${apiKey.name} was not saved`, { description: error instanceof Error ? error.message : undefined });
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle className="break-words">What {apiKey.name} may be used for</DialogTitle>
+          <DialogDescription>Checks for other keys are refused. A change reaches every server within 5 seconds.</DialogDescription>
+        </DialogHeader>
+        <form onSubmit={submit} className="space-y-5">
+          <PatternsField value={patterns} onChange={setPatterns} />
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={saving}>
+              Save
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+};
+
 export const CreateApiKeyDialog = ({ onClose, onCreated }: { onClose: () => void; onCreated: (key: NewApiKey) => void }) => {
   const [name, setName] = useState("");
   const [lastDay, setLastDay] = useState("");
+  const [patterns, setPatterns] = useState("");
   const [saving, setSaving] = useState(false);
 
   const submit = async (e: React.FormEvent) => {
@@ -32,7 +93,7 @@ export const CreateApiKeyDialog = ({ onClose, onCreated }: { onClose: () => void
     try {
       // Without a zone the time is local: the key works until the end of that day
       const expiresAt = lastDay ? new Date(`${lastDay}T23:59:59`).toISOString() : null;
-      onCreated(await rateLimiterApi.createApiKey(name.trim(), expiresAt));
+      onCreated(await rateLimiterApi.createApiKey(name.trim(), expiresAt, toPatterns(patterns)));
     } catch (error) {
       console.error("Failed to create the API key:", error);
       toast.error("The API key was not created", { description: error instanceof Error ? error.message : undefined });
@@ -71,6 +132,7 @@ export const CreateApiKeyDialog = ({ onClose, onCreated }: { onClose: () => void
               onChange={(e) => setLastDay(e.target.value)}
             />
           </div>
+          <PatternsField value={patterns} onChange={setPatterns} />
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>
               Cancel

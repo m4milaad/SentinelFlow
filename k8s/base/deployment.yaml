@@ -6,7 +6,7 @@ metadata:
   labels:
     app.kubernetes.io/name: sentinelflow
     app.kubernetes.io/component: api
-    app.kubernetes.io/version: "1.4.0"
+    app.kubernetes.io/version: "2.0.0"
   annotations:
     deployment.kubernetes.io/revision: "1"
 spec:
@@ -24,7 +24,7 @@ spec:
       labels:
         app.kubernetes.io/name: sentinelflow
         app.kubernetes.io/component: api
-        app.kubernetes.io/version: "1.4.0"
+        app.kubernetes.io/version: "2.0.0"
       annotations:
         prometheus.io/scrape: "true"
         prometheus.io/port: "8080"

@@ -89,21 +89,31 @@ public class ApiKeyRegistry {
     }
 
     public NewApiKey create(String name, Instant expiresAt) {
+        return create(name, expiresAt, List.of());
+    }
+
+    public NewApiKey create(String name, Instant expiresAt, List<String> patterns) {
         if (expiresAt != null && !expiresAt.isAfter(Instant.now())) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "The end date must be in the future");
         }
-        return save(UUID.randomUUID().toString(), name, Instant.now(), expiresAt, true);
+        return save(UUID.randomUUID().toString(), name, Instant.now(), expiresAt, true, patterns);
     }
 
     /** Gives the key a new secret. The old one stops working. */
     public NewApiKey regenerate(String id) {
         ApiKey old = get(id);
-        return save(id, old.name(), old.createdAt(), old.expiresAt(), old.enabled());
+        return save(id, old.name(), old.createdAt(), old.expiresAt(), old.enabled(), old.patterns());
     }
 
     public ApiKey setEnabled(String id, boolean enabled) {
+        return change(id, enabled, null);
+    }
+
+    /** Changes the values that are not null. */
+    public ApiKey change(String id, Boolean enabled, List<String> patterns) {
         ApiKey old = get(id);
-        ApiKey changed = new ApiKey(id, old.name(), old.hint(), old.hash(), old.createdAt(), old.expiresAt(), enabled);
+        ApiKey changed = new ApiKey(id, old.name(), old.hint(), old.hash(), old.createdAt(), old.expiresAt(),
+            enabled != null ? enabled : old.enabled(), patterns != null ? patterns : old.patterns());
         put(changed);
         return changed;
     }
@@ -115,12 +125,13 @@ public class ApiKeyRegistry {
         load();
     }
 
-    private NewApiKey save(String id, String name, Instant createdAt, Instant expiresAt, boolean enabled) {
+    private NewApiKey save(String id, String name, Instant createdAt, Instant expiresAt, boolean enabled,
+                           List<String> patterns) {
         byte[] bytes = new byte[32];
         random.nextBytes(bytes);
         String secret = "sf_" + Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
         String hint = secret.substring(0, 7) + "…" + secret.substring(secret.length() - 4);
-        ApiKey key = new ApiKey(id, name, hint, hash(secret), createdAt, expiresAt, enabled);
+        ApiKey key = new ApiKey(id, name, hint, hash(secret), createdAt, expiresAt, enabled, patterns);
         put(key);
         return new NewApiKey(key, secret);
     }

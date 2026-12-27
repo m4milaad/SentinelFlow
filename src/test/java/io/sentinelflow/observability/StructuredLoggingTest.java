@@ -171,17 +171,37 @@ class StructuredLoggingTest {
         List<ILoggingEvent> logEvents = listAppender.list;
         
         ILoggingEvent detailsEvent = logEvents.stream()
-                .filter(event -> event.getMessage().contains("Rate limit violation details captured"))
+                .filter(event -> event.getMessage().contains("Rate limit VIOLATED"))
                 .findFirst()
-                .orElseThrow(() -> new AssertionError("No violation details log found"));
+                .orElseThrow(() -> new AssertionError("No violation log found"));
 
-        assertThat(detailsEvent.getLevel()).isEqualTo(Level.INFO);
+        assertThat(detailsEvent.getMDCPropertyMap())
+                .containsEntry("rate_limit_violation", "true")
+                .containsEntry("rate_limit_key", key)
+                .containsEntry("rate_limit_tokens_requested", "1")
+                .containsEntry("rate_limit_available_tokens", "0");
+        assertThat(MDC.get("rate_limit_key")).isNull();
         
         // Check that our original MDC context is preserved
         assertThat(MDC.get("test-context")).isEqualTo("test-value");
         
         // Clean up
         MDC.clear();
+    }
+
+    @Test
+    void shouldNotLogEveryRefusalOfAFlood() {
+        rateLimiterService.isAllowed("flood", 2);
+        for (int i = 0; i < 100; i++) {
+            rateLimiterService.isAllowed("flood", 2);
+        }
+        rateLimiterService.isAllowed("other", 3);
+
+        assertThat(listAppender.list).filteredOn(event -> event.getMessage().contains("VIOLATED"))
+                .extracting(ILoggingEvent::getFormattedMessage)
+                .satisfiesExactly(
+                    line -> assertThat(line).contains("key=flood"),
+                    line -> assertThat(line).contains("key=other"));
     }
 
     @Test

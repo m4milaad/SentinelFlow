@@ -1,32 +1,35 @@
 package io.sentinelflow.adaptive;
 
 /**
- * System health metrics for adaptive rate limiting decisions
+ * How the service behind a rate limit key is doing. What it did not report is {@link #UNKNOWN}, which is neither
+ * a reason to lower limits nor to raise them.
  */
 public final class SystemHealth {
+
+    /** Not a number, so every comparison with it is false. */
+    public static final double UNKNOWN = Double.NaN;
     
     private double cpuUtilization;
-    private double memoryUtilization;
     private double responseTimeP95;
     private double errorRate;
-    private boolean redisHealthy;
-    private boolean downstreamServicesHealthy;
     
     private SystemHealth(Builder builder) {
         this.cpuUtilization = builder.cpuUtilization;
-        this.memoryUtilization = builder.memoryUtilization;
         this.responseTimeP95 = builder.responseTimeP95;
         this.errorRate = builder.errorRate;
-        this.redisHealthy = builder.redisHealthy;
-        this.downstreamServicesHealthy = builder.downstreamServicesHealthy;
     }
     
+    public boolean isStressed() {
+        return cpuUtilization > 0.8 || responseTimeP95 > 2000 || errorRate > 0.05;
+    }
+
+    /** Only a service that says so has room for more. */
+    public boolean hasRoom() {
+        return cpuUtilization < 0.3 && errorRate < 0.001 && (Double.isNaN(responseTimeP95) || responseTimeP95 <= 500);
+    }
+
     public double getCpuUtilization() {
         return cpuUtilization;
-    }
-    
-    public double getMemoryUtilization() {
-        return memoryUtilization;
     }
     
     public double getResponseTimeP95() {
@@ -37,33 +40,17 @@ public final class SystemHealth {
         return errorRate;
     }
     
-    public boolean isRedisHealthy() {
-        return redisHealthy;
-    }
-    
-    public boolean isDownstreamServicesHealthy() {
-        return downstreamServicesHealthy;
-    }
-    
     public static Builder builder() {
         return new Builder();
     }
     
     public static class Builder {
-        private double cpuUtilization = 0.0;
-        private double memoryUtilization = 0.0;
-        private double responseTimeP95 = 0.0;
-        private double errorRate = 0.0;
-        private boolean redisHealthy = true;
-        private boolean downstreamServicesHealthy = true;
-        
+        private double cpuUtilization = UNKNOWN;
+        private double responseTimeP95 = UNKNOWN;
+        private double errorRate = UNKNOWN;
+
         public Builder cpuUtilization(double cpuUtilization) {
             this.cpuUtilization = cpuUtilization;
-            return this;
-        }
-        
-        public Builder memoryUtilization(double memoryUtilization) {
-            this.memoryUtilization = memoryUtilization;
             return this;
         }
         
@@ -74,16 +61,6 @@ public final class SystemHealth {
         
         public Builder errorRate(double errorRate) {
             this.errorRate = errorRate;
-            return this;
-        }
-        
-        public Builder redisHealthy(boolean redisHealthy) {
-            this.redisHealthy = redisHealthy;
-            return this;
-        }
-        
-        public Builder downstreamServicesHealthy(boolean downstreamServicesHealthy) {
-            this.downstreamServicesHealthy = downstreamServicesHealthy;
             return this;
         }
         

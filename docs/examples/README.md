@@ -6,7 +6,7 @@ This directory contains code examples demonstrating how to integrate with the Se
 
 **NEW!** Try our comprehensive web dashboard for real-time monitoring and management:
 
-📁 **Location**: [`/examples/web-dashboard`](../../examples/web-dashboard/)
+📁 **Location**: part of the server, http://localhost:8080. Source: [`/examples/web-dashboard`](../../examples/web-dashboard/)
 
 ### Features
 - 📊 **Real-time Monitoring** - Live metrics, charts, and activity feeds
@@ -42,9 +42,13 @@ All examples demonstrate the basic rate limiting flow:
 - [Web Dashboard](../../examples/web-dashboard/README.md) - **NEW!** Full-featured monitoring and management UI
 
 ### 💻 Client Libraries
-- [Java/Spring Boot](./java-client.md) - Complete integration example
-- [Python](./python-client.md) - Simple requests-based client
-- [Node.js](./nodejs-client.md) - Express.js middleware example
+- [Ready clients for Spring Boot, Node.js and Python](../../clients/README.md) - Start here
+- [NGINX and Envoy](../../examples/gateways/README.md) - Limits in the gateway, without changing your services
+
+Written by hand, for other libraries or as a template:
+- [Java](./java-client.md) - With WebClient
+- [Python](./python-client.md) - With requests
+- [Node.js](./nodejs-client.md) - With axios
 - [Go](./go-client.md) - Native HTTP client implementation
 
 ### 📝 Testing & Examples
@@ -54,15 +58,9 @@ All examples demonstrate the basic rate limiting flow:
 
 ## Authentication
 
-Most examples include optional API key authentication:
+Every check needs an API key:
 
 ```bash
-# Without API key (if not required)
-curl -X POST http://localhost:8080/api/ratelimit/check \
-  -H "Content-Type: application/json" \
-  -d '{"key":"user:123", "apiKey": "your-api-key","tokens":1}'
-
-# With API key
 curl -X POST http://localhost:8080/api/ratelimit/check \
   -H "Content-Type: application/json" \
   -d '{"key":"user:123","tokens":1,"apiKey":"your-api-key"}'
@@ -75,7 +73,7 @@ All clients should handle these HTTP status codes:
 - `200 OK` - Request allowed, proceed
 - `429 Too Many Requests` - Rate limit exceeded, apply backoff
 - `401 Unauthorized` - Invalid API key
-- `403 Forbidden` - IP address blocked
+- `403 Forbidden` - IP address blocked, or the API key may not be used for this key
 
 Example response:
 ```json

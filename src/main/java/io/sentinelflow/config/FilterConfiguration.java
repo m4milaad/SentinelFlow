@@ -1,5 +1,9 @@
 package io.sentinelflow.config;
 
+import io.sentinelflow.history.ChangeLog;
+import io.sentinelflow.history.ChangeLogFilter;
+import io.sentinelflow.security.IpAddressExtractor;
+import tools.jackson.databind.ObjectMapper;
 import io.sentinelflow.security.SecurityFilter;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
@@ -23,5 +27,12 @@ public class FilterConfiguration {
         registration.addUrlPatterns("/api/*", "/admin/*");
         registration.setOrder(1);
         return registration;
+    }
+
+    @Bean
+    public FilterRegistrationBean<ChangeLogFilter> changeLogFilterRegistration(ChangeLog changeLog,
+            IpAddressExtractor addresses, ObjectMapper json) {
+        // The default order is last, so after Spring Security
+        return new FilterRegistrationBean<>(new ChangeLogFilter(changeLog, addresses, json));
     }
 }

@@ -6,7 +6,6 @@ import io.sentinelflow.models.CompositeRateLimitResponse.CombinationResult;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.HashSet;
@@ -37,8 +36,7 @@ public class CompositeRateLimiterService {
     public CompositeRateLimitResponse checkCompositeRateLimit(String key, int tokens, CompositeRateLimitConfig config) {
         if (config == null) {
             // Fall back to regular rate limiting if no composite config provided
-            boolean allowed = rateLimiterService.isAllowed(key, tokens);
-            return createSimpleCompositeResponse(key, tokens, allowed);
+            return createSimpleCompositeResponse(key, tokens, rateLimiterService.check(key, tokens));
         }
         
         List<CompositeRateLimitConfig.LimitDefinition> limits = validateLimits(config.getLimits());
@@ -55,38 +53,20 @@ public class CompositeRateLimiterService {
     private CompositeRateLimitResponse check(RateLimiterBackend backend, String key, int tokens,
                                              CompositeRateLimitConfig config,
                                              List<CompositeRateLimitConfig.LimitDefinition> limits) {
-        List<LimitComponent> components = createLimitComponents(backend, key, limits);
-        CompositeRateLimiter compositeRateLimiter = new CompositeRateLimiter(components, config.getCombinationLogic());
-        
-        // Collect component results before attempting consumption
+        GroupResult result = backend.check(key, tokens, limits, config.getCombinationLogic());
+
         Map<String, ComponentResult> componentResults = new LinkedHashMap<>();
-        for (LimitComponent component : components) {
-            int currentTokens = component.getCurrentTokens();
-            boolean wouldAllow = currentTokens >= tokens;
-            componentResults.put(component.getName(), new ComponentResult(
-                wouldAllow, currentTokens, component.getRateLimiter().getCapacity(), component.getScope()
-            ));
+        for (int i = 0; i < limits.size(); i++) {
+            GroupResult.Part part = result.parts().get(i);
+            componentResults.put(limits.get(i).getName(), new ComponentResult(
+                part.hasRoom(), part.before(), part.capacity(), limits.get(i).getScope()));
         }
-        
-        // Attempt to consume tokens
-        boolean allowed = compositeRateLimiter.tryConsume(tokens);
-        
-        // Determine which component caused the limitation (if any)
-        String limitingComponent = null;
-        if (!allowed) {
-            limitingComponent = findLimitingComponent(componentResults, config.getCombinationLogic());
-        }
-        
-        // Create combination result with scoring
-        CombinationResult combinationResult = createCombinationResult(
-            config.getCombinationLogic(), componentResults, config.getWeights()
-        );
-        
-        return new CompositeRateLimitResponse(
-            key, tokens, allowed, componentResults, limitingComponent, combinationResult
-        );
+        boolean allowed = result.overall().allowed();
+        return new CompositeRateLimitResponse(key, tokens, result.overall(), componentResults,
+            allowed ? null : findLimitingComponent(componentResults, config.getCombinationLogic()),
+            createCombinationResult(config.getCombinationLogic(), componentResults, config.getWeights()));
     }
-    
+
     private List<CompositeRateLimitConfig.LimitDefinition> validateLimits(
             List<CompositeRateLimitConfig.LimitDefinition> limits) {
         if (limits == null || limits.isEmpty()) {
@@ -105,21 +85,6 @@ public class CompositeRateLimiterService {
             }
         }
         return limits;
-    }
-
-    /**
-     * The backend keeps the state of each component under its own key, so it lasts across requests.
-     */
-    private List<LimitComponent> createLimitComponents(RateLimiterBackend backend, String baseKey,
-                                                       List<CompositeRateLimitConfig.LimitDefinition> limits) {
-        List<LimitComponent> components = new ArrayList<>();
-        for (CompositeRateLimitConfig.LimitDefinition limit : limits) {
-            RateLimiter rateLimiter = backend.getRateLimiter(RateLimiterBackend.componentPrefix(baseKey) + limit.getName(),
-                new RateLimitConfig(limit.getCapacity(), limit.getRefillRate(), 60_000, limit.getAlgorithm()));
-            components.add(new LimitComponent(
-                limit.getName(), rateLimiter, limit.getWeight(), limit.getPriority(), limit.getScope()));
-        }
-        return components;
     }
 
     /**
@@ -205,7 +170,8 @@ public class CompositeRateLimiterService {
     /**
      * Create simple composite response for non-composite requests.
      */
-    private CompositeRateLimitResponse createSimpleCompositeResponse(String key, int tokens, boolean allowed) {
+    private CompositeRateLimitResponse createSimpleCompositeResponse(String key, int tokens, LimitResult result) {
+        boolean allowed = result.allowed();
         Map<String, ComponentResult> componentResults = new HashMap<>();
         componentResults.put("default", new ComponentResult(allowed, allowed ? tokens : 0, tokens, "PRIMARY"));
         
@@ -216,7 +182,7 @@ public class CompositeRateLimiterService {
         );
         
         return new CompositeRateLimitResponse(
-            key, tokens, allowed, componentResults, allowed ? null : "default", combinationResult
+            key, tokens, result, componentResults, allowed ? null : "default", combinationResult
         );
     }
 }

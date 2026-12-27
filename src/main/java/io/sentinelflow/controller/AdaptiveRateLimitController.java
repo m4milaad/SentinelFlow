@@ -1,6 +1,14 @@
 package io.sentinelflow.controller;
 
 import io.sentinelflow.adaptive.AdaptiveRateLimitEngine;
+import io.sentinelflow.adaptive.HealthReport;
+import io.sentinelflow.security.ApiKeyService;
+import io.sentinelflow.security.IpAddressExtractor;
+import io.sentinelflow.security.IpSecurityService;
+import jakarta.servlet.http.HttpServletRequest;
+import java.util.List;
+import java.util.Set;
+import org.springframework.http.HttpStatus;
 import io.sentinelflow.models.AdaptiveStatus;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -45,10 +53,58 @@ public class AdaptiveRateLimitController {
     @Value("${ratelimiter.adaptive.max-capacity:100000}")
     private int maxCapacity;
     
-    public AdaptiveRateLimitController(AdaptiveRateLimitEngine adaptiveEngine) {
+    private final ApiKeyService apiKeyService;
+    private final IpSecurityService ipSecurityService;
+    private final IpAddressExtractor addresses;
+
+    public AdaptiveRateLimitController(AdaptiveRateLimitEngine adaptiveEngine,
+                                       ApiKeyService apiKeyService, IpSecurityService ipSecurityService,
+                                       IpAddressExtractor addresses) {
         this.adaptiveEngine = adaptiveEngine;
+        this.apiKeyService = apiKeyService;
+        this.ipSecurityService = ipSecurityService;
+        this.addresses = addresses;
+    }
+
+    @PostMapping("/health")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Operation(
+        summary = "Report the health of a protected service",
+        description = "Send it about every 15 seconds, with an API key (X-Api-Key) that may be used for these keys, or as an operator. "
+            + "Limits go down while the service is overloaded, and up only while it reports that it has room. "
+            + "A report counts for one minute."
+    )
+    public void reportHealth(@Valid @RequestBody HealthReport report,
+                             @RequestHeader(name = "X-Api-Key", required = false) String apiKey,
+                             HttpServletRequest request) {
+        // Without API keys anybody could raise the limits, so then it needs a login
+        boolean byApiKey = apiKeyService.isApiKeyRequired() && apiKeyService.isValidApiKey(apiKey);
+        // isUserInRole does not know that a super admin is an operator too
+        if (!byApiKey && !request.isUserInRole("OPERATOR") && !request.isUserInRole("SUPER_ADMIN")) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "Send a valid API key as X-Api-Key, or sign in as an operator");
+        }
+        if (byApiKey && (!ipSecurityService.isIpAllowed(addresses.getClientIpAddress(request))
+                || apiKeyService.isOutOfScope(apiKey, report.keys()))) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "This API key may not be used for these keys");
+        }
+        if (!adaptiveEnabled) {
+            throw new ApiException(HttpStatus.CONFLICT, "Adaptive limits are turned off (ratelimiter.adaptive.enabled)");
+        }
+        adaptiveEngine.reportHealth(report);
+    }
+
+    @GetMapping("/health")
+    @Operation(summary = "The health that protected services reported in the last minute")
+    public List<HealthReport> health() {
+        return adaptiveEngine.currentHealth();
     }
     
+    @GetMapping("/overrides")
+    @Operation(summary = "The keys with a manual override")
+    public Set<String> overriddenKeys() {
+        return adaptiveEngine.getOverriddenKeys();
+    }
+
     /**
      * Get adaptive status for a key
      */

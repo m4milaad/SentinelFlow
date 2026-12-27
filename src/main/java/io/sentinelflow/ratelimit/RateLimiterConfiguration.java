@@ -16,6 +16,7 @@ public class RateLimiterConfiguration {
     private volatile int refillRate = 2;
     private volatile long cleanupIntervalMs = 60000; // 60 seconds
     private volatile RateLimitAlgorithm algorithm = RateLimitAlgorithm.TOKEN_BUCKET;
+    private volatile boolean testMode;
     
     // Per-key overrides: key -> config properties
     private volatile Map<String, KeyConfig> keys = new ConcurrentHashMap<>();
@@ -28,6 +29,7 @@ public class RateLimiterConfiguration {
         private int refillRate;
         private Long cleanupIntervalMs;
         private RateLimitAlgorithm algorithm;
+        private boolean testMode;
         
         public int getCapacity() {
             return capacity;
@@ -59,6 +61,15 @@ public class RateLimiterConfiguration {
         
         public void setAlgorithm(RateLimitAlgorithm algorithm) {
             this.algorithm = algorithm;
+        }
+
+        /** Count and report, but let requests over the limit pass. */
+        public boolean isTestMode() {
+            return testMode;
+        }
+
+        public void setTestMode(boolean testMode) {
+            this.testMode = testMode;
         }
     }
     
@@ -95,6 +106,14 @@ public class RateLimiterConfiguration {
         this.algorithm = algorithm;
     }
     
+    public boolean isTestMode() {
+        return testMode;
+    }
+
+    public void setTestMode(boolean testMode) {
+        this.testMode = testMode;
+    }
+
     // Per-key and pattern configuration getters and setters
     public Map<String, KeyConfig> getKeys() {
         return new HashMap<>(keys);
@@ -133,6 +152,6 @@ public class RateLimiterConfiguration {
      * Get the default rate limit configuration.
      */
     public RateLimitConfig getDefaultConfig() {
-        return new RateLimitConfig(capacity, refillRate, cleanupIntervalMs, algorithm);
+        return new RateLimitConfig(capacity, refillRate, cleanupIntervalMs, algorithm, testMode);
     }
 }

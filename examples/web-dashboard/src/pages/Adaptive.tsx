@@ -18,8 +18,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
+import { formatPercent } from "@/lib/format";
 import { rateLimiterApi } from "@/services/rateLimiterApi";
-import type { AdaptiveConfig, AdaptiveOverrideRequest, AdaptiveStatus } from "@/types/adaptive";
+import type { AdaptiveConfig, AdaptiveOverrideRequest, AdaptiveStatus, HealthReport } from "@/types/adaptive";
 
 const modes = {
   STATIC: { name: "As configured", meaning: "Uses the limit from the configuration" },
@@ -31,11 +32,14 @@ const modes = {
 const duration = (ms: number) =>
   ms < 60_000 ? `${Math.round(ms / 1000)} seconds` : `${Math.round(ms / 60_000)} min`;
 
+const share = (value: number | null) => (value === null ? "Unknown" : formatPercent(value, 1));
+
 const Adaptive = () => {
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [config, setConfig] = useState<AdaptiveConfig | null>(null);
   const [adaptiveStatuses, setAdaptiveStatuses] = useState<AdaptiveStatus[]>([]);
+  const [health, setHealth] = useState<HealthReport[]>([]);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [overrideForm, setOverrideForm] = useState<AdaptiveOverrideRequest>({
     capacity: 100,
@@ -45,11 +49,13 @@ const Adaptive = () => {
 
   const loadData = useCallback(async () => {
     try {
-      const [configData, statusesData] = await Promise.all([
+      const [configData, statusesData, healthData] = await Promise.all([
         rateLimiterApi.getAdaptiveConfig(),
         rateLimiterApi.getAdaptiveStatusForAllKeys(),
+        rateLimiterApi.getHealthReports(),
       ]);
       setConfig(configData);
+      setHealth(healthData);
       // Keys with a changed limit first
       const isStatic = (s: AdaptiveStatus) => Number(s.adaptiveStatus.mode === "STATIC");
       setAdaptiveStatuses(statusesData.sort((a, b) => isStatic(a) - isStatic(b) || a.key.localeCompare(b.key)));
@@ -106,7 +112,7 @@ const Adaptive = () => {
     <>
       <PageHeader
         title="Adaptive limits"
-        description="The server can raise or lower limits by fixed rules, based on traffic and system load. You can also set a limit by hand here."
+        description="The server can raise or lower limits by fixed rules, based on traffic and on what your services report about their load. You can also set a limit by hand here."
       />
 
       {loading && <p className="px-1 text-muted-foreground">Loading</p>}
@@ -152,7 +158,7 @@ const Adaptive = () => {
                     const { mode, confidence, reasoning } = status.adaptiveStatus;
                     return (
                       <TableRow key={status.key}>
-                        <TableCell className="break-all font-medium">{status.key}</TableCell>
+                        <TableCell className="min-w-28 break-all font-medium">{status.key}</TableCell>
                         <TableCell>
                           <Badge variant={mode === "OVERRIDE" ? "default" : "secondary"}>
                             {modes[mode]?.name ?? mode}
@@ -182,6 +188,45 @@ const Adaptive = () => {
               </Table>
             )}
           </Section>
+
+          {config.enabled && (
+            <Section
+              title="Your services"
+              description="What they reported in the last minute. Limits go down for a service that is overloaded, and up only for one that says it has room."
+            >
+              {health.length === 0 ? (
+                <p className="text-sm text-muted-foreground">
+                  No service reports its health, so limits are never raised. Let your service send it to{" "}
+                  <code>/api/ratelimit/adaptive/health</code> every 15 seconds.
+                </p>
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Keys</TableHead>
+                      <TableHead className="hidden sm:table-cell">Instance</TableHead>
+                      <TableHead className="text-right">CPU</TableHead>
+                      <TableHead className="text-right">Failed</TableHead>
+                      <TableHead className="text-right">Slowest 5%</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {health.map((report) => (
+                      <TableRow key={`${report.keys} ${report.instance}`}>
+                        <TableCell className="min-w-28 break-all font-medium">{report.keys}</TableCell>
+                        <TableCell className="hidden sm:table-cell">{report.instance}</TableCell>
+                        <TableCell className="text-right">{share(report.cpuUtilization)}</TableCell>
+                        <TableCell className="text-right">{share(report.errorRate)}</TableCell>
+                        <TableCell className="text-right">
+                          {report.responseTimeP95Ms === null ? "Unknown" : `${Math.round(report.responseTimeP95Ms).toLocaleString()} ms`}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
+            </Section>
+          )}
 
           <div className="grid gap-4 lg:grid-cols-2">
             <Section title="Rules">

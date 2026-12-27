@@ -71,13 +71,7 @@ public class AdminController {
             return ResponseEntity.notFound().build();
         }
 
-        AdminLimitResponse response = new AdminLimitResponse(
-            key,
-            config.getCapacity(),
-            config.getRefillRate(),
-            config.getCleanupIntervalMs(),
-            config.getAlgorithm()
-        );
+        AdminLimitResponse response = new AdminLimitResponse(key, config);
 
         return ResponseEntity.ok(response);
     }
@@ -106,6 +100,7 @@ public class AdminController {
         keyConfig.setRefillRate(request.getRefillRate());
         keyConfig.setCleanupIntervalMs(request.getCleanupIntervalMs() != null ? request.getCleanupIntervalMs() : 60000L);
         keyConfig.setAlgorithm(request.getAlgorithm() != null ? request.getAlgorithm() : io.sentinelflow.ratelimit.RateLimitAlgorithm.TOKEN_BUCKET);
+        keyConfig.setTestMode(request.isTestMode());
 
         // Update configuration
         savedLimits.putKey(key, keyConfig);
@@ -115,13 +110,7 @@ public class AdminController {
 
         // Return updated configuration
         RateLimitConfig config = rateLimiterService.getKeyConfiguration(key);
-        AdminLimitResponse response = new AdminLimitResponse(
-            key,
-            config.getCapacity(),
-            config.getRefillRate(),
-            config.getCleanupIntervalMs(),
-            config.getAlgorithm()
-        );
+        AdminLimitResponse response = new AdminLimitResponse(key, config);
 
         return ResponseEntity.ok(response);
     }

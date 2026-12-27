@@ -66,7 +66,10 @@ export const ImportLimitsDialog = ({ source, entries, problems, config, onImport
               <TableBody>
                 {entries.map((entry) => (
                   <TableRow key={`${entry.kind} ${entry.name}`}>
-                    <TableCell className="break-all font-medium">{entry.name}</TableCell>
+                    <TableCell className="break-all font-medium">
+                      {entry.name}
+                      {entry.testMode && <span className="block text-sm font-normal text-caution">Only tested</span>}
+                    </TableCell>
                     <TableCell className="text-right">{entry.capacity.toLocaleString()}</TableCell>
                     <TableCell className="text-right">{entry.refillRate.toLocaleString()}</TableCell>
                     <TableCell className="hidden sm:table-cell">{algorithmName(entry.algorithm)}</TableCell>

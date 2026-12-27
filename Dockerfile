@@ -1,4 +1,12 @@
 # Multi-stage Docker build for SentinelFlow
+# Dashboard stage. Its result is the same for every platform, so it runs on the one that builds.
+FROM --platform=$BUILDPLATFORM node:24.23.0-alpine3.23 AS dashboard
+WORKDIR /dashboard
+COPY examples/web-dashboard/package.json examples/web-dashboard/package-lock.json ./
+RUN npm ci --ignore-scripts --no-audit --no-fund
+COPY examples/web-dashboard ./
+RUN npm run build
+
 # Build stage
 FROM eclipse-temurin:25.0.5.1_2-jdk AS build
 
@@ -7,6 +15,7 @@ WORKDIR /app
 
 # Copy the entire project
 COPY . .
+COPY --from=dashboard /dashboard/dist examples/web-dashboard/dist
 
 # Make mvnw executable and build the application
 RUN chmod +x mvnw && ./mvnw package -DskipTests -B

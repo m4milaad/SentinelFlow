@@ -12,7 +12,16 @@ public interface RateLimiter {
      * @param tokens Number of tokens to consume
      * @return true if tokens were successfully consumed, false otherwise
      */
-    boolean tryConsume(int tokens);
+    default boolean tryConsume(int tokens) {
+        return check(tokens, true).allowed();
+    }
+
+    /**
+     * Checks for tokens and says how much is left and how long to wait.
+     *
+     * @param charge whether to take the tokens when they are available, or only to look
+     */
+    LimitResult check(int tokens, boolean charge);
     
     /**
      * Get the current number of available tokens.

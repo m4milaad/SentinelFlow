@@ -93,9 +93,8 @@ curl -H "Authorization: Bearer $TOKEN" "http://localhost:8080/api/ratelimit/geog
 ### Geographic Detection Priority
 
 1. **CDN Headers** (CloudFlare → AWS → Azure → Generic)
-2. **MaxMind GeoIP2** (when database available)
-3. **IP Range Detection** (basic local/private IP detection)
-4. **Fallback to Unknown**
+2. **IP Range Detection** (basic local/private IP detection)
+3. **Fallback to Unknown**
 
 ### Configuration Resolution Priority
 
@@ -210,6 +209,8 @@ Enhanced response with geographic information:
 
 ### Geographic Management API
 
+Rules are saved in Redis: they survive a restart and reach every instance within 5 seconds.
+
 | Endpoint | Method | Description |
 |----------|--------|-------------|
 | `/api/ratelimit/geographic/rules` | GET | List all geographic rules |
@@ -261,40 +262,19 @@ Headers:
 # Enable/disable geographic rate limiting
 ratelimiter.geographic.enabled=false
 
-# MaxMind GeoIP2 database (optional)
-ratelimiter.geographic.ip-database-path=/data/GeoLite2-City.mmdb
-ratelimiter.geographic.update-interval-hours=24
-
-# Caching configuration
-ratelimiter.geographic.cache-size=10000
-ratelimiter.geographic.cache-ttl-hours=1
-
-# VPN/Proxy detection (future)
-ratelimiter.geographic.vpn-detection.enabled=false
-ratelimiter.geographic.vpn-detection.strict-mode=false
+# Load example rules (EU, US, CA) at startup
+ratelimiter.geographic.demo-rules=false
 ```
 
 ## Performance Considerations
 
-- **Geolocation Latency**: <1ms with CDN headers, <2ms with IP lookup
-- **Memory Usage**: ~50MB for GeoIP2 database (when used)
-- **Cache Hit Rate**: 95%+ for repeated IPs with LRU cache
-- **Processing Overhead**: <2ms additional latency per request
+The country comes from the headers that your CDN adds, there is no lookup in a database. Without such headers the location is unknown and the normal limits apply.
 
 ## Security & Privacy
 
-### Data Protection
-
-- **IP Anonymization**: IPs hashed after geolocation (configurable)
-- **Data Retention**: Configurable retention periods
-- **Consent Management**: Respects user privacy preferences  
-- **Audit Logging**: Geographic decisions logged for compliance
-
-### Security Features
-
-- **VPN Detection**: Identify and handle VPN/proxy traffic (future)
-- **Tor Network**: Special handling for Tor exit nodes (future)
-- **Geographic Anomalies**: Alert on unusual patterns (future)
+- **Trust the headers only from your CDN.** A caller that reaches SentinelFlow or your service directly can send any country.
+- The access log keeps the caller address of the latest checks. `ACCESS_LOG_MAX_ENTRIES=0` turns it off.
+- VPNs and Tor are not detected.
 
 ## Monitoring & Observability
 
@@ -320,13 +300,7 @@ curl http://localhost:8080/actuator/prometheus | grep geo
     "cacheSize": 23,
     "maxCacheSize": 1000  
   },
-  "totalRules": 4,
-  "detectionSources": {
-    "CDN_HEADER_CLOUDFLARE": 1203,
-    "CDN_HEADER_AWS": 344,
-    "IP_RANGE_LOCAL": 156,
-    "UNKNOWN": 12
-  }
+  "totalRules": 4
 }
 ```
 
@@ -340,9 +314,7 @@ curl http://localhost:8080/actuator/prometheus | grep geo
    - Test detection: `/api/ratelimit/geographic/detect`
 
 2. **Performance issues**
-   - Monitor cache hit rates
-   - Increase cache size if needed
-   - Use CDN headers instead of IP lookup
+   - Remove rules that are not needed, every rule is compared with the key
 
 3. **Incorrect country detection**
    - Verify CDN header configuration
@@ -356,7 +328,7 @@ curl http://localhost:8080/actuator/prometheus | grep geo
 curl -H "Authorization: Bearer $TOKEN" "http://localhost:8080/api/ratelimit/geographic/detect" \
   -H "CF-IPCountry: US"
 
-# Clear caches if rules aren't updating
+# Forget the known locations
 curl -H "Authorization: Bearer $TOKEN" -X POST http://localhost:8080/api/ratelimit/geographic/cache/clear
 
 # View all current rules

@@ -29,13 +29,15 @@ SentinelFlow decides whether to allow a request for a given key, such as `user:1
 ## Features
 
 - **Rate limits:** Choose from five [algorithms](#architecture) and configure limits for individual keys or wildcard patterns.
-- **Adaptive rules:** Adjust limits based on traffic patterns, system health, or geographic information from CDN headers.
-- **Operations:** Monitor traffic with Prometheus, run load tests, and manage API keys in the React dashboard.
+- **Adaptive rules:** Lower limits when traffic is unusual or your own services report that they are overloaded. Rules per country use the headers of your CDN.
+- **Test mode:** Try a limit on real traffic. It counts what it would refuse and lets everything through.
+- **Easy to connect:** [Clients](clients/README.md) for Spring Boot, Node.js and Python, and [ready configurations](examples/gateways/README.md) for NGINX and Envoy that need no change in your services.
+- **Operations:** The built-in dashboard manages limits and API keys, shows who changed what, and runs load tests. Prometheus gets the metrics.
 - **Deployment:** Run a standalone JAR, use Docker Compose, or deploy to Kubernetes.
 
 ## Quick Start
 
-This example uses Bash, Java 25 or later, OpenSSL, and the [v1.4.0 JAR](#installation). Start Redis on `localhost:6379` for shared counters. Replace the example credentials before starting the service.
+This example uses Bash, Java 25 or later, OpenSSL, and the [v2.0.0 JAR](#installation). Start Redis on `localhost:6379` for shared counters. Replace the example credentials before starting the service.
 
 ### 1. Start the Application
 
@@ -45,10 +47,10 @@ export ADMIN_PASSWORD=your-admin-password  # login for the dashboard and the man
 export ADMIN_JWT_SIGNING_KEY=$(openssl rand -hex 32)
 
 # Simple startup (Redis on localhost:6379; without Redis each instance counts in its own memory)
-java -jar sentinelflow-1.4.0.jar
+java -jar sentinelflow-2.0.0.jar
 
 # With external Redis
-java -jar sentinelflow-1.4.0.jar \
+java -jar sentinelflow-2.0.0.jar \
   --spring.data.redis.host=your-redis-server \
   --spring.data.redis.port=6379
 ```
@@ -82,32 +84,36 @@ curl -X POST http://localhost:8080/api/ratelimit/check \
 {
   "key": "user:123",
   "tokensRequested": 1,
-  "allowed": true
+  "allowed": true,
+  "limit": 10,
+  "remaining": 9,
+  "resetAfterMs": 500
 }
 ```
 
-The status is `200` if the request is allowed and `429` if the limit is used up.
+The status is `200` if the request is allowed and `429` if the limit is used up, then with `Retry-After`. The headers `X-RateLimit-Limit`, `-Remaining` and `-Reset` have the same numbers.
 
 ### Access Points
 
 The application will be available at:
 - **API**: http://localhost:8080
-- **Web Dashboard**: http://localhost:5173 (when running `npm run dev` in `examples/web-dashboard/`)
+- **Web Dashboard**: http://localhost:8080, sign in with `admin` and your `ADMIN_PASSWORD`
 - **Swagger UI**: http://localhost:8080/swagger-ui/index.html
 - **Health Check**: http://localhost:8080/actuator/health
 - **Metrics**: http://localhost:8080/actuator/prometheus
 
 ## Installation
 
-### Option 1: Download JAR (Recommended)
+### Option 1: Download JAR
+
+Needs Java 25. The dashboard is inside.
 
 ```bash
-# Download version 1.4.0
-wget https://github.com/m4milaad/sentinelflow/releases/download/v1.4.0/sentinelflow-1.4.0.jar
+wget https://github.com/m4milaad/SentinelFlow/releases/download/v2.0.0/sentinelflow-2.0.0.jar
 
-# Verify checksum (optional)
-wget https://github.com/m4milaad/sentinelflow/releases/download/v1.4.0/sentinelflow-1.4.0.jar.sha256
-sha256sum -c sentinelflow-1.4.0.jar.sha256
+# Verify the checksum (optional)
+wget https://github.com/m4milaad/SentinelFlow/releases/download/v2.0.0/SHA256SUMS
+sha256sum -c --ignore-missing SHA256SUMS
 ```
 
 ### Option 2: Docker
@@ -119,7 +125,7 @@ docker run -p 8080:8080 \
   -e ADMIN_PASSWORD=your-admin-password \
   -e SPRING_DATA_REDIS_HOST=your-redis-server \
   -e RATELIMITER_SECURITY_IP_WHITELIST= \
-  ghcr.io/m4milaad/sentinelflow:1.4.0
+  ghcr.io/m4milaad/sentinelflow:2.0.0
 
 # Or build and start it together with Redis from a clone of the repository
 cp .env.example .env   # then fill in the values
@@ -131,8 +137,9 @@ docker compose up -d
 ```bash
 git clone https://github.com/m4milaad/sentinelflow.git
 cd sentinelflow
+(cd examples/web-dashboard && npm ci && npm run build)   # optional, puts the dashboard into the JAR
 ./mvnw clean install
-java -jar target/sentinelflow-1.4.0.jar
+java -jar target/sentinelflow-2.0.0.jar
 ```
 
 ## Architecture
@@ -383,38 +390,30 @@ curl -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/ratelimit/geogr
 - **Multi-CDN Support**: Cloudflare, AWS CloudFront, Azure CDN headers
 - **Compliance Zones**: Automatic GDPR, CCPA, PIPEDA zone detection  
 - **Country/Region Rules**: Flexible geographic rule configuration
-- **Fallback Logic**: Graceful degradation when location cannot be determined
-- **Performance**: <2ms additional latency for geolocation
+- **Fallback Logic**: The normal limits apply when the location is unknown
+- **Shared**: Rules are saved in Redis and apply on every instance
 
-### Spring Boot Integration
+### Client Libraries
 
 ```java
-// Integration example with Spring Boot
-@RestController
-public class ProtectedController {
-    
-    @Autowired
-    private RateLimitService rateLimitService;
-    
-    @GetMapping("/api/data")
-    public ResponseEntity<?> getData(HttpServletRequest request) {
-        String userId = extractUserId(request);
-        
-        RateLimitResponse response = rateLimitService.checkLimit(
-            "api:user:" + userId, 1
-        );
-        
-        if (!response.isAllowed()) {
-            return ResponseEntity.status(429)
-                .header("X-RateLimit-Remaining", "0")
-                .header("X-RateLimit-Reset", response.getResetTimeSeconds().toString())
-                .body("Rate limit exceeded");
-        }
-        
-        return ResponseEntity.ok(fetchData(userId));
-    }
-}
+@GetMapping("/search")
+@RateLimited(key = "'search:' + #user")   // 429 with Retry-After over the limit
+public List<Result> search(@RequestParam String user) { ... }
 ```
+
+```js
+app.use("/api", limiter.middleware((req) => `user:${req.user.id}`));
+```
+
+```python
+if not limiter.check(f"user:{user_id}").allowed: ...
+```
+
+For Spring Boot, Node.js and Python, see [clients](clients/README.md). They tell a refusal from an outage, and you choose whether calls go through during an outage.
+
+### In the Gateway
+
+NGINX and Envoy can ask SentinelFlow before they pass a request on, see [examples/gateways](examples/gateways/README.md).
 
 ## Configuration
 
@@ -501,13 +500,14 @@ curl -H "Authorization: Bearer $TOKEN" -X POST http://localhost:8080/api/ratelim
 
 The application provides a comprehensive REST API with the following endpoints:
 
-`/api/ratelimit/check` needs an API key in the body. Everything else needs an admin token, except health, `/actuator/prometheus` and the API documentation. Reading needs the role `VIEWER`, changing needs `OPERATOR`.
+`/api/ratelimit/check` and `/api/ratelimit/gateway` need an API key. Everything else needs an admin token, except health, `/actuator/prometheus` and the API documentation. Reading needs the role `VIEWER`, changing needs `OPERATOR`.
 
 ### Rate Limiting Operations
 
 | Method | Endpoint | Description |
 | --- | --- | --- |
 | POST | `/api/ratelimit/check` | Check if request is allowed for a key |
+| any | `/api/ratelimit/gateway` | The same with headers, for NGINX and Envoy |
 | GET | `/api/ratelimit/config` | Get current rate limiter configuration |
 | POST | `/api/ratelimit/config/default` | Update default configuration |
 | POST | `/api/ratelimit/config/keys/{key}` | Set configuration for specific key |
@@ -527,17 +527,18 @@ The application provides a comprehensive REST API with the following endpoints:
 | PUT | `/admin/limits/{key}` | Update limits for a specific key |
 | DELETE | `/admin/limits/{key}` | Remove limits for a specific key |
 
-### API Keys and Access Log
+### API Keys, Access Log and Changes
 
 | Method | Endpoint | Description |
 | --- | --- | --- |
 | GET | `/admin/api-keys` | List the API keys with their usage |
 | POST | `/admin/api-keys` | Create an API key |
-| PATCH | `/admin/api-keys/{id}` | Turn an API key on or off |
+| PATCH | `/admin/api-keys/{id}` | Turn an API key on or off, or change which rate limit keys it is for |
 | DELETE | `/admin/api-keys/{id}` | Delete an API key |
 | POST | `/admin/api-keys/{id}/regenerate` | Give an API key a new secret |
 | GET | `/admin/api-keys/{id}/usage` | Requests made with an API key in the last 7 days |
 | GET | `/admin/access-log` | The latest rate limit checks |
+| GET | `/admin/changes` | Who changed what and when |
 
 ### Analytics
 
@@ -594,15 +595,7 @@ The application provides a comprehensive REST API with the following endpoints:
 
 ## Web Dashboard
 
-The React dashboard refreshes metrics every five seconds. With the backend running, open a second terminal in the repository root:
-
-```bash
-cd examples/web-dashboard
-npm install
-npm run dev
-```
-
-Open [localhost:5173](http://localhost:5173) and sign in with `admin` and your `ADMIN_PASSWORD`. See the [dashboard guide](examples/web-dashboard/README.md) for setup and architecture.
+The dashboard is part of the server: open [localhost:8080](http://localhost:8080) and sign in with `admin` and your `ADMIN_PASSWORD`. It refreshes the metrics every five seconds. To work on the dashboard itself, see its [guide](examples/web-dashboard/README.md).
 
 **Tech Stack:** React 19 + TypeScript + Vite + Tailwind CSS + shadcn/ui + Recharts
 
@@ -654,6 +647,7 @@ Manage rate limiter configurations dynamically:
 - **API keys**: Create, regenerate, disable and delete, one by one or several at once. Requests per API key as a chart
 - **Active keys**: Every limited key with its limit, allowed and rejected requests
 - **Access log**: The latest checks with outcome, key, API key and address, exportable as CSV
+- **Restricted API keys**: An API key can be limited to some rate limit keys, such as `shop:*`
 
 </details>
 
@@ -705,6 +699,7 @@ curl http://localhost:8080/actuator/health
 
 - `sentinel_requests_allowed_total` - Allowed requests
 - `sentinel_requests_denied_total` - Denied requests
+- `sentinel_requests_would_block_total` - Requests that a limit in test mode would have denied
 - `sentinel_active_keys` - Keys with a counter on this instance
 - `sentinel_redis_connected` - 1 if Redis is reachable, 0 if this instance counts in its own memory
 
@@ -724,6 +719,8 @@ curl -X POST http://localhost:8080/api/ratelimit/check \
 
 Create API keys on the Keys page of the dashboard, or set them with `API_KEYS` (comma-separated). Created keys are stored in Redis as SHA-256 fingerprints and can be disabled, regenerated and deleted without a restart. Without any key, every check is refused.
 
+An API key can be restricted to some rate limit keys, such as `shop:*`, so that one leaked key cannot use up the limits of other services.
+
 The latest 10,000 checks are logged with the caller address. `ACCESS_LOG_MAX_ENTRIES=0` turns that off.
 
 ### Admin Login
@@ -737,6 +734,8 @@ sentinel.security.admin.users[0].roles=OPERATOR
 ```
 
 Tokens are signed with `ADMIN_JWT_SIGNING_KEY` (at least 32 bytes). Use the same value on every instance.
+
+Every change by an admin is recorded: see the Changes page of the dashboard, `/admin/changes`, or the log.
 
 ### Behind a Proxy
 
@@ -757,6 +756,10 @@ ratelimiter.security.ip.whitelist=192.168.1.0/24,10.0.0.0/8
 ratelimiter.security.ip.blacklist=192.168.1.100
 ```
 
+### When Redis Fails
+
+By default each instance then counts in its own memory, and goes back to Redis once it recovers. `ratelimiter.redis.on-failure=ALLOW` or `BLOCK` lets everything through or refuses everything instead.
+
 ## Production Deployment
 
 ### Docker Environment
@@ -766,7 +769,7 @@ ratelimiter.security.ip.blacklist=192.168.1.100
 version: '3.8'
 services:
   rate-limiter:
-    image: ghcr.io/m4milaad/sentinelflow:1.4.0
+    image: ghcr.io/m4milaad/sentinelflow:2.0.0
     ports:
       - "8080:8080"
     environment:
@@ -794,31 +797,23 @@ kubectl apply -k k8s/environments/prod
 
 ### Performance Recommendations
 
-- **Memory**: Allocate 512MB-1GB depending on bucket count
-- **CPU**: 1-2 cores recommended for high-throughput scenarios
+- **Memory**: 1 GB for the container is enough for the [benchmark](PERFORMANCE.md) with 100,000 keys
+- **CPU**: The CPU is what limits the speed, so add cores or instances
 - **Redis**: Use a dedicated Redis with persistence and the policy `volatile-lru`; `allkeys-lru` could delete API keys, limits and history
 - **Load Balancing**: Multiple instances share state via Redis
 - **Monitoring**: Set up alerts for P95 latency >5ms and error rate >1%
 
 ## Performance Benchmarks
 
-The following figures are project-reported results, not guaranteed performance. The benchmark environment is not specified here.
+One instance with Redis, measured on 27 December 2026 with [`benchmark/run.sh`](benchmark/run.sh) on a laptop with an Intel i7-13650HX. SentinelFlow had 4 CPU threads and 1 GB of memory, Redis 2, and the load generator 4.
 
-### Throughput Benchmarks
+| Keys | Requests per second | Half of the answers within | 99% within |
+| --- | --- | --- | --- |
+| 1 (over its limit, all refused) | 20,350 | 2.7 ms | 14.9 ms |
+| 1,000 | 19,568 | 2.8 ms | 18.5 ms |
+| 100,000 | 20,224 | 2.8 ms | 16.4 ms |
 
-| Scenario | RPS | Latency P95 | CPU Usage | Memory Usage |
-|----------|-----|-------------|-----------|--------------|
-| Single Key | 52,000 | 1.8ms | 45% | 250MB |
-| 1K Keys | 48,000 | 2.1ms | 52% | 380MB |
-| 10K Keys | 45,000 | 2.8ms | 58% | 650MB |
-| 100K Keys | 40,000 | 3.2ms | 65% | 1.2GB |
-
-### Scaling Characteristics
-
-- **Horizontal Scaling**: Linear scaling with Redis cluster
-- **Memory Usage**: ~8KB per active bucket
-- **Redis Operations**: 2-3 operations per rate limit check
-- **Network Overhead**: <1KB per request/response
+This is with 64 connections that ask without a pause. Repeated runs were between 14,000 and 20,000, as the laptop slows down when it gets warm. Measure your own hardware: the script needs only Docker. How the speed grows with more instances has not been measured. See [PERFORMANCE.md](PERFORMANCE.md).
 
 ## Testing
 
@@ -916,9 +911,11 @@ We welcome contributions! Please see our [Contributing Guide](CONTRIBUTING.md) f
 - **[Complete API Reference](docs/API.md)** - Comprehensive API documentation with examples
 
 ### Usage Examples
-- **[Java/Spring Boot Integration](docs/examples/java-client.md)** - Complete integration example
-- **[Python Client](docs/examples/python-client.md)** - Flask/FastAPI integration
-- **[Node.js Client](docs/examples/nodejs-client.md)** - Express.js middleware
+- **[Client Libraries](clients/README.md)** - Spring Boot, Node.js and Python
+- **[Gateways](examples/gateways/README.md)** - NGINX and Envoy
+- **[Java](docs/examples/java-client.md)** - A client written by hand, with WebClient
+- **[Python](docs/examples/python-client.md)** - A client written by hand, for Flask and FastAPI
+- **[Node.js](docs/examples/nodejs-client.md)** - A client written by hand, with axios
 - **[Go Client](docs/examples/go-client.md)** - Native HTTP client with middleware
 - **[cURL Examples](docs/examples/curl-examples.md)** - Command-line testing
 

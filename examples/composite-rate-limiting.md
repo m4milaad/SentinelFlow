@@ -2,6 +2,33 @@
 
 This document demonstrates how to use the new composite rate limiting feature with multiple algorithms and combination logic.
 
+All limits of a request are checked in one step in Redis. If one refuses, the others lose nothing.
+
+## Sharing One Limit Between Many Keys
+
+A limit with a `key` belongs to that key, not to the caller's. Here every employee has a limit of their own, and all share the company's:
+
+```bash
+curl -X POST http://localhost:8080/api/ratelimit/check \
+  -H "Content-Type: application/json" \
+  -d '{
+    "key": "user:john_doe",
+    "apiKey": "your-api-key",
+    "tokens": 1,
+    "algorithm": "COMPOSITE",
+    "compositeConfig": {
+      "limits": [
+        {"name": "user", "algorithm": "TOKEN_BUCKET", "capacity": 100, "refillRate": 10},
+        {"name": "company", "key": "org:acme", "algorithm": "TOKEN_BUCKET", "capacity": 5000, "refillRate": 500}
+      ],
+      "combinationLogic": "ALL_MUST_PASS"
+    }
+  }'
+```
+
+Always send the same algorithm, capacity and refill rate for a shared limit, because each request brings its own.
+On a Redis Cluster, shared limits are all stored on one node, because Redis can only check them together there.
+
 ## Basic Composite Configuration
 
 ### Multi-Algorithm Rate Limiting

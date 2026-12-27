@@ -1,6 +1,7 @@
 package io.sentinelflow.models;
 
 import io.sentinelflow.ratelimit.CombinationLogic;
+import io.sentinelflow.ratelimit.LimitResult;
 import java.util.Map;
 
 /**
@@ -23,6 +24,16 @@ public class CompositeRateLimitResponse extends RateLimitResponse {
         this.combinationResult = combinationResult;
     }
     
+    public CompositeRateLimitResponse(String key, int tokensRequested, LimitResult result,
+                                      Map<String, ComponentResult> componentResults,
+                                      String limitingComponent,
+                                      CombinationResult combinationResult) {
+        super(key, tokensRequested, result);
+        this.componentResults = componentResults;
+        this.limitingComponent = limitingComponent;
+        this.combinationResult = combinationResult;
+    }
+
     /**
      * Result for a single component within the composite rate limiter.
      */

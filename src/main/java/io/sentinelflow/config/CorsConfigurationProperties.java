@@ -48,7 +48,8 @@ public class CorsConfigurationProperties {
         "X-Span-ID",
         "X-RateLimit-Limit",
         "X-RateLimit-Remaining",
-        "X-RateLimit-Reset"
+        "X-RateLimit-Reset",
+        "Retry-After"
     ));
 
     private boolean allowCredentials = true;

@@ -28,29 +28,23 @@ public class FixedWindow implements RateLimiter {
     }
     
     @Override
-    public synchronized boolean tryConsume(int tokens) {
-        if (tokens <= 0) {
-            return false;
-        }
-        
+    public synchronized LimitResult check(int tokens, boolean charge) {
         long currentTime = System.currentTimeMillis();
-        
-        // Check if we need to reset the window
         if (currentTime - windowStartTime >= windowDurationMs) {
             resetWindow(currentTime);
         }
-        
-        // Check if adding tokens would exceed capacity
-        int current = currentCount.get();
-        if (current + tokens > capacity) {
-            return false;
+
+        boolean allowed = tokens > 0 && currentCount.get() + tokens <= capacity;
+        if (allowed && charge) {
+            currentCount.addAndGet(tokens);
         }
-        
-        // Consume tokens
-        currentCount.addAndGet(tokens);
-        return true;
+        int used = currentCount.get();
+        long untilReset = windowStartTime + windowDurationMs - currentTime;
+        long wait = allowed || tokens <= 0 ? 0 : untilReset;
+        return new LimitResult(allowed, capacity, Math.max(0, capacity - used), tokens > capacity ? -1 : wait,
+            used > 0 ? untilReset : 0);
     }
-    
+
     @Override
     public int getCurrentTokens() {
         long currentTime = System.currentTimeMillis();

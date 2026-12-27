@@ -25,7 +25,7 @@ patches:
 
 images:
 - name: ghcr.io/m4milaad/sentinelflow
-  newTag: 1.4.0  # Set this to the first release after 1.4.0: older images do not know these settings
+  newTag: 2.0.0
 
 # Copy secrets.env.example to secrets.env and fill it in. secrets.env is ignored by git.
 secretGenerator:

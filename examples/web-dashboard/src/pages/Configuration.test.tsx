@@ -39,9 +39,10 @@ it("adds a pattern only when it is valid", async () => {
 
   await user.type(dialog.getByLabelText("Pattern"), "*");
   await user.type(dialog.getByLabelText("Capacity"), "50");
+  await user.click(dialog.getByLabelText("Only test this limit"));
   await user.click(dialog.getByRole("button", { name: "Save limit" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-  expect(sent("POST")[0].body).toEqual({ capacity: 50, refillRate: 2, algorithm: "TOKEN_BUCKET" });
+  expect(sent("POST")[0].body).toEqual({ capacity: 50, refillRate: 2, algorithm: "TOKEN_BUCKET", testMode: true });
 });
 
 it("saves a renamed key under the new name before it removes the old one", async () => {

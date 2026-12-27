@@ -1,5 +1,7 @@
 # Python Client Example
 
+> There is a [ready client](../../clients/README.md) that tells a refusal from an outage. The code below is a template for writing your own.
+
 This example shows how to integrate with the SentinelFlow using Python.
 
 ## Dependencies

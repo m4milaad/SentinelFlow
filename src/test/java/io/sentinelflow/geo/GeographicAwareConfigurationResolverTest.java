@@ -166,7 +166,7 @@ class GeographicAwareConfigurationResolverTest {
     }
 
     @Test
-    void testGeographicCaching() {
+    void aChangedRuleAppliesAtOnce() {
         // Given
         String key = "api:user:123";
         GeoLocation geoLocation = GeoLocation.builder()
@@ -177,19 +177,15 @@ class GeographicAwareConfigurationResolverTest {
         
         RateLimitConfig geographicConfig = new RateLimitConfig(500, 50, 60000, RateLimitAlgorithm.TOKEN_BUCKET);
         
-        when(geographicConfigResolver.resolveGeographicConfig(key, geoLocation)).thenReturn(geographicConfig);
+        when(geographicConfigResolver.resolveGeographicConfig(key, geoLocation)).thenReturn(geographicConfig, (RateLimitConfig) null);
 
-        // When - resolve same key with same location multiple times
+        // When - the rule is deleted between two requests
         RateLimitConfig result1 = resolver.resolveConfig(key, geoLocation);
         RateLimitConfig result2 = resolver.resolveConfig(key, geoLocation);
 
-        // Then - should use cache on second call
-        assertNotNull(result1);
-        assertNotNull(result2);
-        assertEquals(result1.getCapacity(), result2.getCapacity());
-        
-        // Geographic resolver should only be called once due to caching
-        verify(geographicConfigResolver, times(1)).resolveGeographicConfig(key, geoLocation);
+        // Then - the second one gets the standard limit. GeographicConfigurationResolver has the only cache
+        assertEquals(geographicConfig, result1);
+        assertEquals(100, result2.getCapacity());
     }
 
     @Test

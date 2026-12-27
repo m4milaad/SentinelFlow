@@ -82,7 +82,7 @@ class EnhancedMetricsTest {
                 .findFirst()
                 .orElseThrow(() -> new AssertionError("No denied request log found"));
 
-        assertThat(deniedEvent.getLevel()).isEqualTo(Level.INFO);
+        assertThat(deniedEvent.getLevel()).isEqualTo(Level.DEBUG); // one line per refusal would flood the log
         assertThat(deniedEvent.getFormattedMessage()).contains("key=denied-key");
         assertThat(deniedEvent.getFormattedMessage()).contains("total_denied=1");
         assertThat(deniedEvent.getFormattedMessage()).contains("denied_ratio=100.0%");
@@ -125,7 +125,7 @@ class EnhancedMetricsTest {
                 .findFirst()
                 .orElseThrow(() -> new AssertionError("No bucket creation log found"));
 
-        assertThat(creationEvent.getLevel()).isEqualTo(Level.INFO);
+        assertThat(creationEvent.getLevel()).isEqualTo(Level.DEBUG);
         assertThat(creationEvent.getFormattedMessage()).contains("key=bucket-creation-key");
         assertThat(creationEvent.getFormattedMessage()).contains("total_buckets_created=1");
     }
