@@ -39,7 +39,9 @@ const AppRoute = () => {
     <Suspense fallback={<div className="min-h-screen bg-background" aria-label="Loading page" />}>
       {Page ? (
         <DashboardLayout>
-          <Page />
+          <Suspense fallback={<p role="status" className="px-1 text-muted-foreground">Loading</p>}>
+            <Page />
+          </Suspense>
         </DashboardLayout>
       ) : (
         <NotFound />

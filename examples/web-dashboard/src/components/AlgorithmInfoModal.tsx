@@ -5,6 +5,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { AlgorithmDemo } from "@/components/AlgorithmDemo";
 import { ScrollArea } from "@/components/ui/scroll-area";
 
 interface AlgorithmInfo {
@@ -159,6 +160,7 @@ export function AlgorithmInfoModal({
 
         <ScrollArea className="max-h-[calc(90vh-8rem)] pr-4">
           <div className="space-y-6">
+            <AlgorithmDemo algorithm={algorithm} />
             <div>
               <h4 className="font-semibold mb-3 text-foreground">How it works</h4>
               <ol className="list-decimal list-inside space-y-2 text-sm text-muted-foreground">

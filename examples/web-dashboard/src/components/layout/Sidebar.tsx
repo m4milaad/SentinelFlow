@@ -1,7 +1,9 @@
+import { useRef } from "react";
 import { LogOut, Moon, PanelLeft, Search, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useApp } from "@/contexts/AppContext";
-import { NavLink } from "@/lib/router";
+import { canAnimate, gsap, useGSAP } from "@/lib/motion";
+import { NavLink, useLocation } from "@/lib/router";
 import { cn } from "@/lib/utils";
 import { rateLimiterApi } from "@/services/rateLimiterApi";
 import { Brand } from "./Brand";
@@ -43,6 +45,29 @@ interface SidebarProps {
 
 export const Sidebar = ({ onSearch, onNavigate, collapsed = false, onToggle }: SidebarProps) => {
   const { resolvedTheme, setTheme } = useTheme();
+  const { pathname } = useLocation();
+  const nav = useRef<HTMLElement>(null);
+  const marker = useRef<HTMLSpanElement>(null);
+
+  // The marker of the current page glides to the next one
+  useGSAP(
+    () => {
+      const current = nav.current?.querySelector("[aria-current=page]");
+      if (!nav.current || !current) return;
+      const { top, height } = current.getBoundingClientRect();
+      const isPlaced = Number(gsap.getProperty(marker.current, "opacity")) > 0;
+      gsap.to(marker.current, {
+        y: top - nav.current.getBoundingClientRect().top,
+        height,
+        opacity: 1,
+        duration: isPlaced && canAnimate() ? 0.35 : 0,
+        ease: "power3.out",
+        overwrite: true,
+      });
+    },
+    { dependencies: [pathname, collapsed] },
+  );
+
   const isDark = resolvedTheme === "dark";
   const ThemeIcon = isDark ? Sun : Moon;
   const themeLabel = isDark ? "Light mode" : "Dark mode";
@@ -75,28 +100,31 @@ export const Sidebar = ({ onSearch, onNavigate, collapsed = false, onToggle }: S
         {!collapsed && <kbd className="rounded-md bg-muted px-1.5 py-0.5 font-sans text-xs">Ctrl K</kbd>}
       </button>
 
-      <nav className="flex-1 space-y-5" aria-label="Main">
-        {navGroups.map((group) => (
-          <div key={group.title}>
-            <h2 className={cn("mb-1.5 px-3 text-sm text-muted-foreground", collapsed && "sr-only")}>{group.title}</h2>
-            <ul className="space-y-0.5">
-              {group.items.map((item) => (
-                <li key={item.url}>
-                  <NavLink
-                    to={item.url}
-                    end={item.url === "/"}
-                    onClick={onNavigate}
-                    title={collapsed ? item.title : undefined}
-                    className={({ isActive }) => cn(rowClass, isActive ? "bg-accent text-foreground" : quietClass)}
-                  >
-                    <item.icon className="h-[1.125rem] w-[1.125rem] shrink-0" aria-hidden="true" />
-                    <span className={labelClass}>{item.title}</span>
-                  </NavLink>
-                </li>
-              ))}
-            </ul>
-          </div>
-        ))}
+      <nav ref={nav} className="relative flex-1" aria-label="Main">
+        <span ref={marker} className="absolute inset-x-0 top-0 rounded-xl bg-accent opacity-0" aria-hidden="true" />
+        <div className="relative space-y-5">
+          {navGroups.map((group) => (
+            <div key={group.title}>
+              <h2 className={cn("mb-1.5 px-3 text-sm text-muted-foreground", collapsed && "sr-only")}>{group.title}</h2>
+              <ul className="space-y-0.5">
+                {group.items.map((item) => (
+                  <li key={item.url}>
+                    <NavLink
+                      to={item.url}
+                      end={item.url === "/"}
+                      onClick={onNavigate}
+                      title={collapsed ? item.title : undefined}
+                      className={({ isActive }) => cn(rowClass, isActive ? "text-foreground" : quietClass)}
+                    >
+                      <item.icon className="h-[1.125rem] w-[1.125rem] shrink-0" aria-hidden="true" />
+                      <span className={labelClass}>{item.title}</span>
+                    </NavLink>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
       </nav>
 
       <ServerStatus collapsed={collapsed} />

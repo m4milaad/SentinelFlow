@@ -24,8 +24,9 @@ it("shows the traffic between two polls, and says so when the server is gone", a
 
   answer = json(metrics(115, 5)); // 20 requests in 5 seconds, a quarter of them rejected
   await act(() => vi.advanceTimersByTimeAsync(5000));
-  expect(card("Requests per second").getByText("4")).toBeTruthy();
-  expect(card("Rejected").getByText("25%")).toBeTruthy();
+  // The numbers count up to it
+  expect(await card("Requests per second").findByText("4", {}, { timeout: 3000 })).toBeTruthy();
+  expect(await card("Rejected").findByText("25%", {}, { timeout: 3000 })).toBeTruthy();
   expect(screen.queryByRole("alert")).toBeNull();
 
   answer = json({}, 503);

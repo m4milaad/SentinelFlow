@@ -1,31 +1,50 @@
-import { FormEvent, useState } from "react";
+import { FormEvent, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Brand } from "@/components/layout/Brand";
+import { canAnimate, gsap, useGSAP } from "@/lib/motion";
 import { rateLimiterApi } from "@/services/rateLimiterApi";
 
 // Decoration: demand over time against a fixed limit
 const demand = [22, 30, 26, 38, 44, 36, 52, 60, 48, 66, 74, 92, 118, 104, 88, 70, 76, 58, 46, 54, 40, 34, 28, 36];
 const LIMIT = 72;
 
-const LimitLine = () => (
-  <div className="m-2 ml-0 hidden overflow-hidden rounded-2xl bg-card lg:block" aria-hidden="true">
-    <svg viewBox="0 0 480 300" preserveAspectRatio="none" className="h-full w-full">
-      {demand.map((value, i) => {
-        const passed = Math.min(value, LIMIT) * 2.2;
-        const rejected = Math.max(0, value - LIMIT) * 2.2;
-        return (
-          <g key={i}>
-            <rect className="fill-allowed" x={i * 20 + 3} width={14} y={186 - passed} height={passed} />
-            <rect className="fill-denied" x={i * 20 + 3} width={14} y={190} height={rejected} />
-          </g>
-        );
-      })}
-      <rect className="fill-muted-foreground" x={0} y={187} width={480} height={2} />
-    </svg>
-  </div>
-);
+const LimitLine = () => {
+  const box = useRef<HTMLDivElement>(null);
+
+  // Traffic comes in from the left and grows up to the limit. What is over it falls below the line
+  useGSAP(
+    () => {
+      if (!canAnimate()) return;
+      const each = 0.06;
+      gsap
+        .timeline({ defaults: { duration: 0.6, ease: "power3.out" } })
+        .from("[data-limit]", { scaleX: 0, duration: 0.9 })
+        .from(".fill-allowed", { scaleY: 0, transformOrigin: "50% 100%", stagger: each }, 0.3)
+        .from(".fill-denied", { scaleY: 0, transformOrigin: "50% 0%", ease: "bounce.out", stagger: each }, 0.7);
+    },
+    { scope: box },
+  );
+
+  return (
+    <div ref={box} className="m-2 ml-0 hidden overflow-hidden rounded-2xl bg-card lg:block" aria-hidden="true">
+      <svg viewBox="0 0 480 300" preserveAspectRatio="none" className="h-full w-full">
+        {demand.map((value, i) => {
+          const passed = Math.min(value, LIMIT) * 2.2;
+          const rejected = Math.max(0, value - LIMIT) * 2.2;
+          return (
+            <g key={i}>
+              <rect className="fill-allowed" x={i * 20 + 3} width={14} y={186 - passed} height={passed} />
+              <rect className="fill-denied" x={i * 20 + 3} width={14} y={190} height={rejected} />
+            </g>
+          );
+        })}
+        <rect data-limit className="fill-muted-foreground" x={0} y={187} width={480} height={2} />
+      </svg>
+    </div>
+  );
+};
 
 const Login = () => {
   const [error, setError] = useState("");

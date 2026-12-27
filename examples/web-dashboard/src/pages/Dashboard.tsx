@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { AnimatedNumber } from "@/components/AnimatedNumber";
 import { ActivityFeed } from "@/components/dashboard/ActivityFeed";
 import { KeysAtLimit } from "@/components/dashboard/KeysAtLimit";
 import { KeysPanel } from "@/components/dashboard/KeysPanel";
@@ -14,6 +15,8 @@ import { minuteChange } from "@/lib/traffic";
 import { rateLimiterApi, type ActiveKey } from "@/services/rateLimiterApi";
 
 const RECENT_MS = 30_000;
+const asPercent = (value: number) => formatPercent(value, 100);
+const asCount = (value: number) => Math.round(value).toLocaleString();
 
 const Dashboard = () => {
   const { realtimeMetrics, samples, activity, isConnected } = useApp();
@@ -53,20 +56,20 @@ const Dashboard = () => {
       <div className="grid gap-4 md:grid-cols-3">
         <StatCard
           label="Requests per second"
-          value={latest ? formatRate(latest.allowed + latest.rejected) : "0"}
+          value={<AnimatedNumber value={latest ? latest.allowed + latest.rejected : 0} format={formatRate} />}
           change={requestsChange}
           note="right now"
         />
         <StatCard
           label="Rejected"
-          value={formatPercent(rejected, allowed + rejected)}
+          value={<AnimatedNumber value={(rejected / (allowed + rejected || 1)) * 100} format={asPercent} />}
           change={minuteChange(samples, (s) => s.rejected)}
           upIsBad
           note="of the last 5 minutes"
         />
         <StatCard
           label="Keys over the limit"
-          value={limited.toLocaleString()}
+          value={<AnimatedNumber value={limited} format={asCount} />}
           note={`of ${keys.length.toLocaleString()} active keys`}
         />
       </div>
@@ -84,7 +87,7 @@ const Dashboard = () => {
         <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
           <p className="flex items-baseline gap-2.5">
             <span className="text-3xl font-semibold tabular-nums tracking-tight">
-              {latest ? formatRate(latest.allowed) : "0"}
+              <AnimatedNumber value={latest?.allowed ?? 0} format={formatRate} />
             </span>
             <span className="text-sm text-muted-foreground">allowed per second</span>
           </p>

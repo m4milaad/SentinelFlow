@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Dashboard
+- Animations: the sign-in picture, a short demo of each algorithm, counting numbers, new rows in Latest traffic, and the marker in the menu. They are off for people who asked their system for less motion.
+- The menu stays visible while a page loads.
+
 ## [2.0.0] - 2026-12-27
 
 ### Highlights
