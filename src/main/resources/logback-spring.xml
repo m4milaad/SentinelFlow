@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <configuration>
     <include resource="org/springframework/boot/logging/logback/defaults.xml"/>
+    <springProperty name="environment" source="spring.profiles.active" defaultValue="default"/>
     
     <!-- Console Appender with JSON format -->
     <appender name="CONSOLE_JSON" class="ch.qos.logback.core.ConsoleAppender">
@@ -20,7 +21,7 @@
                     <pattern>
                         {
                         "service": "sentinelflow",
-                        "environment": "${spring.profiles.active:-default}"
+                        "environment": "${environment}"
                         }
                     </pattern>
                 </pattern>
@@ -31,52 +32,21 @@
     <!-- Console Appender with readable format for development -->
     <appender name="CONSOLE_READABLE" class="ch.qos.logback.core.ConsoleAppender">
         <encoder>
-            <pattern>%d{HH:mm:ss.SSS} [%thread] %-5level [%X{correlationId:-}] %logger{36} - %msg%n</pattern>
-        </encoder>
-    </appender>
-
-    <!-- File Appender for structured logs -->
-    <appender name="FILE_JSON" class="ch.qos.logback.core.rolling.RollingFileAppender">
-        <file>logs/sentinelflow.json</file>
-        <rollingPolicy class="ch.qos.logback.core.rolling.TimeBasedRollingPolicy">
-            <fileNamePattern>logs/sentinelflow.%d{yyyy-MM-dd}.json.gz</fileNamePattern>
-            <maxHistory>30</maxHistory>
-        </rollingPolicy>
-        <encoder class="net.logstash.logback.encoder.LoggingEventCompositeJsonEncoder">
-            <providers>
-                <timestamp>
-                    <timeZone>UTC</timeZone>
-                </timestamp>
-                <version/>
-                <logLevel/>
-                <message/>
-                <mdc/>
-                <arguments/>
-                <stackTrace/>
-                <loggerName/>
-                <pattern>
-                    <pattern>
-                        {
-                        "service": "sentinelflow",
-                        "environment": "${spring.profiles.active:-default}"
-                        }
-                    </pattern>
-                </pattern>
-            </providers>
+            <!-- Indents further lines of a message, so that text from a caller cannot pass for a log entry -->
+            <pattern>%d{HH:mm:ss.SSS} [%thread] %-5level [%X{correlationId:-}] %logger{36} - %replace(%msg){'[\r\n]+', '$0    '}%n</pattern>
         </encoder>
     </appender>
 
     <!-- Profile-specific configuration -->
-    <springProfile name="!prod">
+    <springProfile name="!production">
         <root level="${logging.level.root:-INFO}">
             <appender-ref ref="CONSOLE_READABLE"/>
         </root>
     </springProfile>
 
-    <springProfile name="prod">
+    <springProfile name="production">
         <root level="${logging.level.root:-INFO}">
             <appender-ref ref="CONSOLE_JSON"/>
-            <appender-ref ref="FILE_JSON"/>
         </root>
     </springProfile>
 

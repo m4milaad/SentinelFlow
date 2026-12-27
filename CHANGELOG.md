@@ -31,6 +31,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The dashboard has tests, strict types and type-aware linting. Coverage limits: 80% of lines and 70% of branches in the backend, 89% and 78% in the dashboard.
 - Pull requests from forks are scanned too. The image is published by a job of its own, after all other checks.
 
+### Logging
+- The `production` profile logs JSON to the console, as documented. Before, it used the plain text format. Log collectors that parse the text need the new format.
+- Text from a caller can no longer add a log entry of its own.
+
 ### Fixed in the pipeline
 - Docker images are scanned before they are published. The scan failed before because of capital letters in the image name.
 - The stress test really runs. A fixed setting in `pom.xml` replaced it with the basic load test.

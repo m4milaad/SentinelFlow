@@ -51,35 +51,3 @@ data:
     logging.level.org.springframework.data.redis=WARN
     logging.pattern.console=%d{HH:mm:ss.SSS} [%thread] %-5level [%X{traceId:-},%X{spanId:-}] %logger{36} - %msg%n
     logging.pattern.file=%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level [%X{traceId:-},%X{spanId:-}] %logger{36} - %msg%n
-  
-  logback-spring.xml: |
-    <?xml version="1.0" encoding="UTF-8"?>
-    <configuration>
-        <include resource="org/springframework/boot/logging/logback/defaults.xml"/>
-        
-        <springProfile name="!dev">
-            <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
-                <encoder class="net.logstash.logback.encoder.LoggingEventCompositeJsonEncoder">
-                    <providers>
-                        <timestamp/>
-                        <logLevel/>
-                        <loggerName/>
-                        <message/>
-                        <mdc/>
-                        <stackTrace/>
-                    </providers>
-                </encoder>
-            </appender>
-            
-            <root level="INFO">
-                <appender-ref ref="CONSOLE"/>
-            </root>
-        </springProfile>
-        
-        <springProfile name="dev">
-            <include resource="org/springframework/boot/logging/logback/console-appender.xml"/>
-            <root level="INFO">
-                <appender-ref ref="CONSOLE"/>
-            </root>
-        </springProfile>
-    </configuration>
