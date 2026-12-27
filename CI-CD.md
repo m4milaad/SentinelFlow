@@ -24,7 +24,7 @@ The weekly runs find vulnerabilities that became known after the last change.
 | Docker Image | Builds the image and scans it with Trivy | `security-image` |
 | Publish Docker Image | Pushes to GitHub Container Registry, only for version tags and on request, after all checks passed | |
 | Quality Gate | Fails when any job above failed | |
-| Coverage Badges | Updates the numbers in the README, only for pushes to `main` | |
+| Coverage Badges | Updates the numbers in the README, only for runs on `main` | |
 | CodeQL | Security analysis of Java and TypeScript | Security tab |
 | Secret Scan | Gitleaks on the whole history | `secret-scan` |
 
