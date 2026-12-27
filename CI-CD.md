@@ -122,7 +122,7 @@ Only for findings that are wrong or cannot be fixed, always with the reason:
 - **Trivy:** `.trivyignore.yaml`, with a path or package and an `expired_at` date of at most 90 days. The build fails again after that date. Accepted findings stay in the summary.
 - **Gitleaks:** `.gitleaksignore`, one exact finding per line, only for text that never was a credential.
 - **SpotBugs:** `spotbugs-exclude.xml`.
-- **CodeQL:** dismiss the alert in the Security tab, with a comment.
+- **CodeQL:** dismiss the alert in the Security tab, with a comment. One rule is off, `java/log-injection`: the reason is in `security.yml`.
 
 ## Docker image
 

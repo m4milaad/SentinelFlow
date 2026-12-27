@@ -60,6 +60,12 @@ jobs:
         languages: ${{ matrix.language }}
         build-mode: ${{ matrix.build-mode }}
         queries: security-extended
+        # logback-spring.xml keeps text from callers inside its log entry, for all log calls. CodeQL cannot see that.
+        # LogFormatTest guards it. Remove this filter if logs also go somewhere else.
+        config: |
+          query-filters:
+            - exclude:
+                id: java/log-injection
 
     - name: Compile
       if: matrix.build-mode == 'manual'
