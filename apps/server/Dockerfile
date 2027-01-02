@@ -1,7 +1,7 @@
 # Multi-stage Docker build for SentinelFlow. Run it in the top folder, because it needs the dashboard as well:
 # docker build -f apps/server/Dockerfile -t sentinelflow .
 # Dashboard stage. Its result is the same for every platform, so it runs on the one that builds.
-FROM --platform=$BUILDPLATFORM node:24.23.0-alpine3.23 AS dashboard
+FROM --platform=$BUILDPLATFORM node:26.14.0-alpine3.23 AS dashboard
 WORKDIR /dashboard
 COPY apps/dashboard/package.json apps/dashboard/package-lock.json ./
 RUN npm ci --ignore-scripts --no-audit --no-fund
