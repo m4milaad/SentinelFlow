@@ -13,6 +13,7 @@ it("shows who changed what and finds a change by its values", async () => {
       change("tom", "/admin/limits/bank:1", null, 503),
       { ...change("ann", "/api/ratelimit/geographic/rules/de", null), method: "DELETE" },
       change("ann", "/admin/new-thing", null),
+      change("ann", "/admin/keys/reset?key=a/b", null),
     ],
   });
   const row = within((await screen.findByText("maria")).closest("tr")!);
@@ -20,6 +21,7 @@ it("shows who changed what and finds a change by its values", async () => {
   expect(row.getByText("Limit for shop:1")).toBeTruthy();
   expect(screen.getByText("Country rule de deleted")).toBeTruthy();
   expect(screen.getByText("PUT /admin/new-thing")).toBeTruthy();
+  expect(screen.getByText("Counter reset for a/b")).toBeTruthy();
   expect(screen.getByText(/failed, may be half done/)).toBeTruthy();
 
   await user.type(screen.getByLabelText("Find a change"), "777");

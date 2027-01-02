@@ -13,6 +13,10 @@ const things: [RegExp, string][] = [
   [/^\/api\/ratelimit\/geographic\/rules(?:\/(.+))?$/, "Country rule"],
   [/^\/api\/ratelimit\/schedule(?:\/([^/]+))?$/, "Schedule"],
   [/^\/admin\/api-keys(?:\/([^/]+))?$/, "API key"],
+  [/^\/admin\/keys\/reset\?key=(.+)$/, "Counter reset for"],
+  [/^\/admin\/abuse\/unblock(?:\/|\?key=)(.+)$/, "Unblocked"],
+  [/^\/api\/alerts\/[^/]+\/test$/, "Alert test"],
+  [/^\/api\/alerts(?:\/[^/]+)?$/, "Alert"],
 ];
 
 /** The address for everything without a name of its own, so a new endpoint is listed as well. */

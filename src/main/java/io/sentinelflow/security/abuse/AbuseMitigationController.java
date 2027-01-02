@@ -6,6 +6,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -13,6 +14,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -29,10 +31,13 @@ public class AbuseMitigationController {
 
     private final BlockedKeyStore blockedKeyStore;
     private final AbuseAuditLog auditLog;
+    private final AbuseMitigationService service;
 
-    public AbuseMitigationController(BlockedKeyStore blockedKeyStore, AbuseAuditLog auditLog) {
+    public AbuseMitigationController(BlockedKeyStore blockedKeyStore, AbuseAuditLog auditLog,
+                                     AbuseMitigationService service) {
         this.blockedKeyStore = blockedKeyStore;
         this.auditLog = auditLog;
+        this.service = service;
     }
 
     /**
@@ -46,7 +51,8 @@ public class AbuseMitigationController {
         List<BlockedKeyStore.BlockedKeyInfo> blocked = blockedKeyStore.getBlockedKeys();
         return ResponseEntity.ok(Map.of(
             "blockedKeys", blocked,
-            "total", blocked.size()
+            "total", blocked.size(),
+            "enabled", service.isEnabled()
         ));
     }
 
@@ -65,6 +71,15 @@ public class AbuseMitigationController {
             "message", "Key unblocked: " + key,
             "key", key
         ));
+    }
+
+    /** The key is a parameter, because keys may contain a slash. */
+    @PostMapping("/unblock")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("hasRole('OPERATOR')")
+    @Operation(summary = "Unblock a key of any form")
+    public void unblock(@RequestParam("key") String key) {
+        blockedKeyStore.unblockKey(key);
     }
 
     /**

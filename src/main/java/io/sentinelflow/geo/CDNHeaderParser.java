@@ -97,15 +97,10 @@ public class CDNHeaderParser {
 
     /**
      * Parse Azure CDN geographic headers.
-     * Headers: X-Azure-FDID, X-Azure-ClientIP, X-Azure-Ref
+     * Header: X-MS-Country-Code. X-Country-Code is no Azure header, so {@link #parseGenericHeaders} reads it.
      */
     public GeoLocation parseAzureHeaders(Map<String, String> headers) {
-        // Azure CDN doesn't provide direct country headers, but we can try common patterns
         String countryCode = getHeader(headers, "X-MS-Country-Code");
-        if (countryCode == null) {
-            countryCode = getHeader(headers, "X-Country-Code");
-        }
-        
         if (countryCode == null || "XX".equals(countryCode)) {
             return null;
         }

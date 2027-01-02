@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { AnimatedNumber } from "@/components/AnimatedNumber";
 import { ActivityFeed } from "@/components/dashboard/ActivityFeed";
+import { ExpiringKeys } from "@/components/dashboard/ExpiringKeys";
 import { KeysAtLimit } from "@/components/dashboard/KeysAtLimit";
 import { KeysPanel } from "@/components/dashboard/KeysPanel";
 import { RejectionPanel } from "@/components/dashboard/RejectionPanel";
@@ -52,6 +53,8 @@ const Dashboard = () => {
           Lost the connection to the server. These are the last known numbers.
         </p>
       )}
+
+      <ExpiringKeys />
 
       <div className="grid gap-4 md:grid-cols-3">
         <StatCard

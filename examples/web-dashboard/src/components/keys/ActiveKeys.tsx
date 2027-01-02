@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Pencil } from "lucide-react";
+import { Pencil, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 import { LimitDialog } from "@/components/limits/LimitDialog";
 import { SearchInput } from "@/components/SearchInput";
@@ -51,6 +51,17 @@ export const ActiveKeys = () => {
       toast.error(`The limit for ${key} was not saved`);
       return false;
     }
+  };
+
+  const reset = async (key: string) => {
+    try {
+      await rateLimiterApi.resetCounter(key);
+      toast.success(`${key} has its full limit again`);
+    } catch (error) {
+      console.error("Failed to reset the counter:", error);
+      toast.error(`The counter of ${key} was not reset`);
+    }
+    void load();
   };
 
   const all = (keys ?? [])
@@ -133,7 +144,16 @@ export const ActiveKeys = () => {
                     <TableCell className="hidden whitespace-nowrap text-right text-muted-foreground sm:table-cell">
                       {new Date(key.lastAccessTime).toLocaleTimeString()}
                     </TableCell>
-                    <TableCell className="py-1 text-right">
+                    <TableCell className="whitespace-nowrap py-1 text-right">
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        title="Reset the counter"
+                        aria-label={`Reset the counter of ${key.key}`}
+                        onClick={() => reset(key.key)}
+                      >
+                        <RotateCcw aria-hidden="true" />
+                      </Button>
                       <Button
                         variant="ghost"
                         size="icon"

@@ -19,15 +19,15 @@ npm or PyPI.
 For Spring Boot 3.5 and 4, Java 17 or later, with Spring MVC.
 
 ```bash
-wget https://github.com/m4milaad/SentinelFlow/releases/download/v2.0.1/sentinelflow-spring-boot-starter-2.0.1.jar
-mvn install:install-file -Dfile=sentinelflow-spring-boot-starter-2.0.1.jar
+wget https://github.com/m4milaad/SentinelFlow/releases/download/v2.1.0/sentinelflow-spring-boot-starter-2.1.0.jar
+mvn install:install-file -Dfile=sentinelflow-spring-boot-starter-2.1.0.jar
 ```
 
 ```xml
 <dependency>
     <groupId>io.sentinelflow</groupId>
     <artifactId>sentinelflow-spring-boot-starter</artifactId>
-    <version>2.0.1</version>
+    <version>2.1.0</version>
 </dependency>
 ```
 
@@ -62,7 +62,7 @@ if (!result.allowed()) {
 For Node.js 20 or later. TypeScript types are included.
 
 ```bash
-npm install https://github.com/m4milaad/SentinelFlow/releases/download/v2.0.1/sentinelflow-client-2.0.1.tgz
+npm install https://github.com/m4milaad/SentinelFlow/releases/download/v2.1.0/sentinelflow-client-2.1.0.tgz
 ```
 
 ```js
@@ -84,7 +84,7 @@ Options: `timeoutMs` (500), `onFailure` (`"allow"` or `"block"`).
 For Python 3.10 or later.
 
 ```bash
-pip install https://github.com/m4milaad/SentinelFlow/releases/download/v2.0.1/sentinelflow_client-2.0.1-py3-none-any.whl
+pip install https://github.com/m4milaad/SentinelFlow/releases/download/v2.1.0/sentinelflow_client-2.1.0-py3-none-any.whl
 ```
 
 ```python

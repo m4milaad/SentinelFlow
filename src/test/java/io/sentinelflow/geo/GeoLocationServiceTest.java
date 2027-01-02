@@ -39,6 +39,16 @@ class GeoLocationServiceTest {
     }
 
     @Test
+    void callersBehindOneProxyKeepTheirOwnCountry() {
+        for (String header : new String[] {"X-MS-Country-Code", "X-Country-Code", "CF-IPCountry"}) {
+            for (String country : new String[] {"BR", "DE"}) {
+                assertEquals(country,
+                    geoLocationService.detectLocation("203.0.113.9", Map.of(header, country)).getCountryCode(), header);
+            }
+        }
+    }
+
+    @Test
     void testDetectLocationLocalIP() {
         String sourceIP = "127.0.0.1";
         Map<String, String> headers = new HashMap<>();

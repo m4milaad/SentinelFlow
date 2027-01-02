@@ -9,6 +9,7 @@ This document provides comprehensive documentation for all available endpoints i
 - [Configuration Management](#configuration-management)
 - [Administrative Operations](#administrative-operations)
 - [API Keys, Access Log and Changes](#api-keys-access-log-and-changes)
+- [Alerts](#alerts)
 - [Analytics](#analytics)
 - [Load Tests](#load-tests)
 - [Performance Monitoring](#performance-monitoring)
@@ -393,6 +394,23 @@ A limit with a `key` is shared by all requests that name it, for example one for
 }
 ```
 
+### Reset a Counter
+
+**Endpoint**: `POST /admin/keys/reset?key={key}`
+
+**Description**: Give a key its full limit back at once. Its configuration stays.
+
+**Authentication**: Required, as operator
+
+**Response**: `204`
+
+### Blocked Keys
+
+| Endpoint | Answer |
+|---|---|
+| `GET /admin/abuse/blocked` | `blockedKeys` with `key`, `reason`, `blockedAt` and `expiresAt`, their `total`, and `enabled`: whether abuse blocking is on |
+| `POST /admin/abuse/unblock?key={key}` | `204` |
+
 ### Get Key Limits
 
 **Endpoint**: `GET /admin/limits/{key}`
@@ -470,6 +488,17 @@ API keys are stored as SHA-256 fingerprints, so a secret is only in the response
 With `patterns`, an API key only works for rate limit keys that match one of them; anything else gets `403`. Without patterns it works for every key.
 
 Every change that an admin makes is recorded with time, user, address, path and what was sent, without passwords and secrets. The latest 2,000 are kept, and each is also written to the log by `io.sentinelflow.changes`.
+
+## Alerts
+
+What is sent and when is described in [CONFIGURATION.md](../CONFIGURATION.md#alerts).
+
+| Endpoint | Body | Answer |
+|---|---|---|
+| `GET /api/alerts` | | `id`, `name`, `host` and `rejections` of each. The whole address is never returned |
+| `POST /api/alerts` | `{"name": "Team channel", "url": "https://hooks.slack.com/services/...", "rejections": 100}` | `201`, or `400` when alerts may not be sent there |
+| `POST /api/alerts/{id}/test` | | `204`, or `502` with the reason when it did not arrive |
+| `DELETE /api/alerts/{id}` | | `204` |
 
 ## Analytics
 

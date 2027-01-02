@@ -10,6 +10,7 @@
             <Field type="io.sentinelflow.adaptive.AnomalyDetector"/>
             <Field type="io.sentinelflow.adaptive.TrafficPatternAnalyzer"/>
             <Field type="io.sentinelflow.adaptive.UserBehaviorModeler"/>
+            <Field type="io.sentinelflow.alerts.AlertService"/>
             <Field type="io.sentinelflow.config.CorsConfigurationProperties"/>
             <Field type="io.sentinelflow.config.SecurityConfiguration"/>
             <Field type="io.sentinelflow.geo.GeoLocationService"/>

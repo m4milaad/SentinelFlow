@@ -37,7 +37,7 @@ SentinelFlow decides whether to allow a request for a given key, such as `user:1
 
 ## Quick Start
 
-This example uses Bash, Java 25 or later, OpenSSL, and the [v2.0.1 JAR](#installation). Start Redis on `localhost:6379` for shared counters. Replace the example credentials before starting the service.
+This example uses Bash, Java 25 or later, OpenSSL, and the [v2.1.0 JAR](#installation). Start Redis on `localhost:6379` for shared counters. Replace the example credentials before starting the service.
 
 ### 1. Start the Application
 
@@ -47,10 +47,10 @@ export ADMIN_PASSWORD=your-admin-password  # login for the dashboard and the man
 export ADMIN_JWT_SIGNING_KEY=$(openssl rand -hex 32)
 
 # Simple startup (Redis on localhost:6379; without Redis each instance counts in its own memory)
-java -jar sentinelflow-2.0.1.jar
+java -jar sentinelflow-2.1.0.jar
 
 # With external Redis
-java -jar sentinelflow-2.0.1.jar \
+java -jar sentinelflow-2.1.0.jar \
   --spring.data.redis.host=your-redis-server \
   --spring.data.redis.port=6379
 ```
@@ -109,10 +109,10 @@ The application will be available at:
 Needs Java 25. The dashboard is inside.
 
 ```bash
-wget https://github.com/m4milaad/SentinelFlow/releases/download/v2.0.1/sentinelflow-2.0.1.jar
+wget https://github.com/m4milaad/SentinelFlow/releases/download/v2.1.0/sentinelflow-2.1.0.jar
 
 # Verify the checksum (optional)
-wget https://github.com/m4milaad/SentinelFlow/releases/download/v2.0.1/SHA256SUMS
+wget https://github.com/m4milaad/SentinelFlow/releases/download/v2.1.0/SHA256SUMS
 sha256sum -c --ignore-missing SHA256SUMS
 ```
 
@@ -125,7 +125,7 @@ docker run -p 8080:8080 \
   -e ADMIN_PASSWORD=your-admin-password \
   -e SPRING_DATA_REDIS_HOST=your-redis-server \
   -e RATELIMITER_SECURITY_IP_WHITELIST= \
-  ghcr.io/m4milaad/sentinelflow:2.0.1
+  ghcr.io/m4milaad/sentinelflow:2.1.0
 
 # Or build and start it together with Redis from a clone of the repository
 cp .env.example .env   # then fill in the values
@@ -139,7 +139,7 @@ git clone https://github.com/m4milaad/sentinelflow.git
 cd sentinelflow
 (cd examples/web-dashboard && npm ci && npm run build)   # optional, puts the dashboard into the JAR
 ./mvnw clean install
-java -jar target/sentinelflow-2.0.1.jar
+java -jar target/sentinelflow-2.1.0.jar
 ```
 
 ## Architecture
@@ -523,6 +523,7 @@ The application provides a comprehensive REST API with the following endpoints:
 | --- | --- | --- |
 | POST | `/admin/auth/token` | Log in and get an admin token |
 | GET | `/admin/keys` | List all active rate limiting keys with statistics |
+| POST | `/admin/keys/reset?key=` | Give a key its full limit back, its configuration stays |
 | GET | `/admin/limits/{key}` | Get current limits for a specific key |
 | PUT | `/admin/limits/{key}` | Update limits for a specific key |
 | DELETE | `/admin/limits/{key}` | Remove limits for a specific key |
@@ -539,6 +540,17 @@ The application provides a comprehensive REST API with the following endpoints:
 | GET | `/admin/api-keys/{id}/usage` | Requests made with an API key in the last 7 days |
 | GET | `/admin/access-log` | The latest rate limit checks |
 | GET | `/admin/changes` | Who changed what and when |
+
+### Alerts and Blocked Keys
+
+| Method | Endpoint | Description |
+| --- | --- | --- |
+| GET | `/api/alerts` | List where alerts are sent |
+| POST | `/api/alerts` | Send alerts to Slack, Discord or another web address |
+| POST | `/api/alerts/{id}/test` | Send a test message |
+| DELETE | `/api/alerts/{id}` | Stop sending alerts there |
+| GET | `/admin/abuse/blocked` | List the keys blocked by [abuse blocking](#abuse-blocking) |
+| POST | `/admin/abuse/unblock?key=` | Unblock a key |
 
 ### Analytics
 
@@ -645,9 +657,10 @@ Manage rate limiter configurations dynamically:
 ![Keys](examples/web-dashboard/public/screenshots/api-keys-preview.png)
 
 - **API keys**: Create, regenerate, disable and delete, one by one or several at once. Requests per API key as a chart
-- **Active keys**: Every limited key with its limit, allowed and rejected requests
+- **Active keys**: Every limited key with its limit, allowed and rejected requests, and a button that resets its counter
 - **Access log**: The latest checks with outcome, key, API key and address, exportable as CSV
 - **Restricted API keys**: An API key can be limited to some rate limit keys, such as `shop:*`
+- **Expiry**: A warning in the last week of an API key, also on the first page
 
 </details>
 
@@ -674,6 +687,14 @@ Educational page for understanding rate limiting algorithms:
 - **Real-time Simulation**: Adjust parameters and observe behavior changes
 - **Use Case Guidance**: When to use each algorithm (burst tolerance, strict enforcement, memory efficiency, traffic shaping, multi-algorithm composition)
 - **Performance Comparison**: Memory usage, accuracy, implementation complexity
+
+</details>
+
+<details>
+<summary>Alerts and Blocked Keys</summary>
+
+- **Alerts**: A message in Slack, Discord or elsewhere when a key keeps hitting its limit, an API key is about to expire, or Redis is lost
+- **Blocked**: Who is blocked by abuse blocking, why and until when, with a button to unblock
 
 </details>
 
@@ -743,7 +764,7 @@ Every change by an admin is recorded: see the Changes page of the dashboard, `/a
 
 ### Abuse Blocking
 
-`sentinel.abuse-mitigation.enabled=true` blocks a key for some minutes when its request rate jumps far above what is normal for it. It is off by default because legitimate spikes can match too.
+`sentinel.abuse-mitigation.enabled=true` blocks a key for some minutes when its request rate jumps far above what is normal for it. It is off by default because legitimate spikes can match too. The Blocked page of the dashboard lists the blocked keys and can unblock them.
 
 ### IP Address Filtering
 
@@ -769,7 +790,7 @@ By default each instance then counts in its own memory, and goes back to Redis o
 version: '3.8'
 services:
   rate-limiter:
-    image: ghcr.io/m4milaad/sentinelflow:2.0.1
+    image: ghcr.io/m4milaad/sentinelflow:2.1.0
     ports:
       - "8080:8080"
     environment:

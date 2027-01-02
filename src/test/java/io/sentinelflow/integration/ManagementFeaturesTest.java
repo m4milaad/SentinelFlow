@@ -3,6 +3,7 @@ package io.sentinelflow.integration;
 import com.jayway.jsonpath.JsonPath;
 import io.sentinelflow.history.AccessLog;
 import io.sentinelflow.history.TrafficHistory;
+import io.sentinelflow.security.abuse.BlockedKeyStore;
 import io.sentinelflow.security.admin.AdminPrincipal;
 import io.sentinelflow.security.admin.AdminRole;
 import io.sentinelflow.security.admin.AdminTokenService;
@@ -15,6 +16,7 @@ import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
@@ -41,6 +43,8 @@ class ManagementFeaturesTest {
     private AccessLog accessLog;
     @Autowired
     private TrafficHistory history;
+    @Autowired
+    private BlockedKeyStore blockedKeys;
 
     private MockHttpServletResponse call(HttpMethod method, String path, String body, AdminRole role) throws Exception {
         return mockMvc.perform(request(method, path).contentType(MediaType.APPLICATION_JSON)
@@ -172,6 +176,53 @@ class ManagementFeaturesTest {
             "{\"name\":\"audited\",\"settings\":" + SETTINGS.formatted("s", 1, 1, "STEADY", "null") + "}");
         String setup = ok(HttpMethod.GET, "/admin/changes?path=/setups", null);
         assertTrue(setup.contains("(hidden)") && !setup.contains("X-Demo"), setup);
+    }
+
+    @Test
+    void aResetGivesTheFullLimitBackAndKeepsTheConfiguration() throws Exception {
+        String secret = JsonPath.read(ok(HttpMethod.POST, "/admin/api-keys", "{\"name\":\"Reset\"}"), "$.secret");
+        ok(HttpMethod.POST, "/api/ratelimit/config/keys/stuck:1", "{\"capacity\":1,\"refillRate\":1,\"algorithm\":\"FIXED_WINDOW\"}");
+        ok(HttpMethod.POST, "/api/ratelimit/config/patterns/stuck:*", "{\"capacity\":1,\"refillRate\":1,\"algorithm\":\"FIXED_WINDOW\"}");
+        for (String key : List.of("stuck:1", "stuck:/a b")) {
+            assertEquals(200, check(key, secret));
+            assertEquals(429, check(key, secret));
+            String reset = "/admin/keys/reset?key=" + key; // encoded by MockMvc
+            assertEquals(403, call(HttpMethod.POST, reset, null, AdminRole.VIEWER).getStatus());
+            ok(HttpMethod.POST, reset, null);
+            assertEquals(200, check(key, secret));
+            assertEquals(429, check(key, secret));
+        }
+    }
+
+    @Test
+    void blockedKeysCanBeUnblockedAlsoWithASlash() throws Exception {
+        blockedKeys.blockKey("GET:/login", Duration.ofMinutes(5), "Too fast");
+        String blocked = ok(HttpMethod.GET, "/admin/abuse/blocked", null);
+        assertEquals(List.of("Too fast"), JsonPath.read(blocked, "$.blockedKeys[?(@.key == 'GET:/login')].reason"));
+        assertEquals(false, JsonPath.read(blocked, "$.enabled"));
+
+        ok(HttpMethod.POST, "/admin/abuse/unblock?key=GET:/login", null);
+        assertFalse(ok(HttpMethod.GET, "/admin/abuse/blocked", null).contains("GET:/login"));
+    }
+
+    @Test
+    void theAddressOfAnAlertStaysSecret() throws Exception {
+        String alert = "{\"name\":\"Team\",\"url\":\"%s\",\"rejections\":1000000}";
+        assertEquals(403, call(HttpMethod.POST, "/api/alerts", alert.formatted("https://93.184.216.34/token"),
+            AdminRole.VIEWER).getStatus());
+        MockHttpServletResponse inside = call(HttpMethod.POST, "/api/alerts",
+            alert.formatted("https://169.254.169.254/token"), AdminRole.OPERATOR);
+        assertEquals(400, inside.getStatus());
+        assertTrue(inside.getContentAsString().contains("public addresses"), inside.getContentAsString());
+
+        String id = JsonPath.read(ok(HttpMethod.POST, "/api/alerts", alert.formatted("https://93.184.216.34/token")), "$.id");
+        String list = call(HttpMethod.GET, "/api/alerts", null, AdminRole.VIEWER).getContentAsString();
+        assertEquals(List.of("93.184.216.34"), JsonPath.read(list, "$[?(@.id == '" + id + "')].host"));
+        String changes = ok(HttpMethod.GET, "/admin/changes?path=/api/alerts", null);
+        assertTrue(changes.contains("(hidden)"), changes);
+        assertFalse((list + changes).contains("token"), list + changes);
+        ok(HttpMethod.DELETE, "/api/alerts/" + id, null);
+        assertEquals(404, call(HttpMethod.DELETE, "/api/alerts/" + id, null, AdminRole.OPERATOR).getStatus());
     }
 
     @Test

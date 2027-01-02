@@ -205,6 +205,39 @@ class RateLimiterApiService {
     return this.request<AdminKeysResponse>('/admin/keys');
   }
 
+  /** Gives the key its full limit back. Its configuration stays. */
+  async resetCounter(key: string): Promise<void> {
+    await this.request(`/admin/keys/reset?key=${encodeURIComponent(key)}`, { method: 'POST' });
+  }
+
+  // ============ BLOCKED KEYS ============
+
+  async getBlockedKeys(): Promise<{ blockedKeys: BlockedKey[]; enabled: boolean }> {
+    return this.request('/admin/abuse/blocked');
+  }
+
+  async unblockKey(key: string): Promise<void> {
+    await this.request(`/admin/abuse/unblock?key=${encodeURIComponent(key)}`, { method: 'POST' });
+  }
+
+  // ============ ALERTS ============
+
+  async getAlerts(): Promise<AlertTarget[]> {
+    return this.request('/api/alerts');
+  }
+
+  async addAlert(alert: { name: string; url: string; rejections: number }): Promise<AlertTarget> {
+    return this.request('/api/alerts', { method: 'POST', body: JSON.stringify(alert) });
+  }
+
+  async testAlert(id: string): Promise<void> {
+    await this.request(`/api/alerts/${id}/test`, { method: 'POST' });
+  }
+
+  async deleteAlert(id: string): Promise<void> {
+    await this.request(`/api/alerts/${id}`, { method: 'DELETE' });
+  }
+
   // ============ API KEYS ============
 
   async getApiKeys(): Promise<ApiKey[]> {
@@ -411,7 +444,9 @@ import type {
 
 import type {
   AccessLogEntry,
+  AlertTarget,
   ApiKey,
+  BlockedKey,
   Change,
   LoadTestSettings,
   LoadTestSetup,

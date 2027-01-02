@@ -17,6 +17,8 @@ const Analytics = lazy(() => import("./pages/Analytics"));
 const ApiKeys = lazy(() => import("./pages/ApiKeys"));
 const Adaptive = lazy(() => import("./pages/Adaptive"));
 const Changes = lazy(() => import("./pages/Changes"));
+const Blocked = lazy(() => import("./pages/Blocked"));
+const Alerts = lazy(() => import("./pages/Alerts"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 
 const routes = {
@@ -29,6 +31,8 @@ const routes = {
   "/api-keys": ApiKeys,
   "/adaptive": Adaptive,
   "/changes": Changes,
+  "/blocked": Blocked,
+  "/alerts": Alerts,
 } as const;
 
 const AppRoute = () => {

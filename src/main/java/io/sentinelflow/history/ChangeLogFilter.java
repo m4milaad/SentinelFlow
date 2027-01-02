@@ -34,8 +34,8 @@ public class ChangeLogFilter extends OncePerRequestFilter {
     /** These change no settings. */
     private static final Set<String> NO_CHANGES = Set.of("/admin/auth/token", "/api/ratelimit/check",
         "/api/ratelimit/gateway", "/api/ratelimit/adaptive/health");
-    /** Load test headers may carry a login for the tested service. */
-    private static final List<String> SECRETS = List.of("password", "secret", "apiKey", "headers", "authorization");
+    /** Load test headers may carry a login for the tested service. Anyone who knows the address of an alert can post there. */
+    private static final List<String> SECRETS = List.of("password", "secret", "apiKey", "headers", "authorization", "url");
     private static final int MAX_BODY = 16 * 1024;
 
     private final ChangeLog changeLog;

@@ -1,6 +1,8 @@
 import {
   Activity,
+  Ban,
   BarChart3,
+  Bell,
   CalendarClock,
   FlaskConical,
   Gauge,
@@ -25,7 +27,9 @@ export const navGroups: { title: string; items: NavItem[] }[] = [
     items: [
       { title: "Dashboard", url: "/", icon: LayoutGrid, keywords: ["home", "traffic"] },
       { title: "Keys", url: "/api-keys", icon: KeyRound, keywords: ["api keys", "users"] },
-      { title: "Analytics", url: "/analytics", icon: BarChart3, keywords: ["reports", "alerts"] },
+      { title: "Analytics", url: "/analytics", icon: BarChart3, keywords: ["reports"] },
+      { title: "Alerts", url: "/alerts", icon: Bell, keywords: ["slack", "discord", "webhook", "notify"] },
+      { title: "Blocked", url: "/blocked", icon: Ban, keywords: ["unblock", "abuse", "callers"] },
       { title: "Changes", url: "/changes", icon: History, keywords: ["audit", "history", "who"] },
     ],
   },

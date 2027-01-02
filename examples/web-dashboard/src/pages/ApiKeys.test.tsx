@@ -161,3 +161,32 @@ it("lists active keys, busiest first, and gives one a limit of its own", async (
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(sent("POST").at(-1)?.body).toEqual({ capacity: 33, refillRate: 3, algorithm: "TOKEN_BUCKET" });
 });
+
+it("warns in the last week of an API key, in the list and on the dashboard", async () => {
+  const inDays = (days: number) => new Date(Date.now() + days * 86_400_000 + 60_000).toISOString();
+  const keys = [
+    key("1", "Shop", { expiresAt: inDays(3) }),
+    key("2", "Later", { expiresAt: inDays(8) }),
+    key("3", "Off", { expiresAt: inDays(1), enabled: false }),
+    key("4", "Now", { expiresAt: inDays(0) }),
+  ];
+  const { user } = await open({ [`GET ${KEYS}`]: keys });
+  expect(row("Shop").getByText("Expires in 3 days")).toBeTruthy();
+  expect(row("Now").getByText("Expires within a day")).toBeTruthy();
+  expect(row("Later").getByText(/^until/)).toBeTruthy();
+  expect(row("Off").getByText(/^until/)).toBeTruthy();
+  await user.click(screen.getByRole("link", { name: "Dashboard" }));
+  await screen.findByText("2 API keys expire within a week: Shop, Now.");
+});
+
+it("resets the counter of a key", async () => {
+  const { user, sent } = await open({
+    "GET /admin/keys": { keys: [{ key: "a/b", capacity: 10, algorithm: "TOKEN_BUCKET", lastAccessTime: 0, active: true }] },
+    "GET /api/ratelimit/config": { capacity: 10, refillRate: 2, cleanupIntervalMs: 1, algorithm: "TOKEN_BUCKET", keyConfigs: {}, patternConfigs: {} },
+    "POST /admin/keys/reset": noContent,
+  });
+  await user.click(screen.getByRole("tab", { name: "Active keys" }));
+  await user.click(await screen.findByRole("button", { name: "Reset the counter of a/b" }));
+  await screen.findByText("a/b has its full limit again");
+  expect(sent("POST")[0].query).toEqual({ key: "a/b" });
+});

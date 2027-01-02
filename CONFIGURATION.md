@@ -91,6 +91,20 @@ ratelimiter.patterns.[user\:*].testMode=true
 
 `ratelimiter.change-log.max-entries` (default 2000) is how many changes by admins are kept for `/admin/changes` and the dashboard. Each is also written to the log.
 
+### Alerts
+
+Alerts are added on the Alerts page of the dashboard or with `POST /api/alerts`, up to 20. The server checks every 30 seconds and sends a message when
+
+- a key was rejected as often as you chose within 5 minutes, at most once an hour for each key,
+- an API key expires within a week, and again on its last day,
+- an instance cannot reach Redis, and when it is back. Each instance tells on its own.
+
+Slack and Discord get a message for the channel. Every other address gets a `POST` with `{"text": "...", "event": "limit-reached", "at": "2027-01-02T08:00:00Z"}`; the other events are `api-key-expires`, `redis-lost`, `redis-connected` and `test`.
+
+The server only sends to `https://` addresses on the internet, never to private ones, so that nobody with a login can use it to reach servers behind your firewall. If the receiver is inside your own network, set `ratelimiter.alerts.allow-private-addresses=true`, which also allows `http://`. An alert that does not arrive is tried again after 5 minutes, except those about Redis.
+
+Keys beyond the 500 first ones of each hour are counted together in the history, so there are no alerts about them.
+
 ### Access Log
 
 `ratelimiter.access-log.max-entries` (or `ACCESS_LOG_MAX_ENTRIES`, default 10000) is how many of the latest checks are kept, each with key, API key and caller address. `0` turns the log off.

@@ -275,6 +275,7 @@ class GeographicRateLimitControllerTest {
         request.addHeader("CF-IPContinent", "NA");
         request.addHeader("CloudFront-Viewer-Country", "CA");
         request.addHeader("X-Country-Code", "MX");
+        request.addHeader("X-MS-Country-Code", "BR");
         request.setRemoteAddr("192.168.1.1");
 
         // When
@@ -287,6 +288,7 @@ class GeographicRateLimitControllerTest {
             headers.containsKey("CF-IPContinent") &&
             headers.containsKey("CloudFront-Viewer-Country") &&
             headers.containsKey("X-Country-Code") &&
+            "BR".equals(headers.get("X-MS-Country-Code")) &&
             "US".equals(headers.get("CF-IPCountry")) &&
             "NA".equals(headers.get("CF-IPContinent")) &&
             "CA".equals(headers.get("CloudFront-Viewer-Country")) &&

@@ -44,33 +44,30 @@ public class GeoLocationService {
             return createUnknownLocation();
         }
 
-        String cacheKey = createCacheKey(sourceIP, headers);
-        
-        // Check cache first
-        GeoLocation cached = locationCache.get(cacheKey);
-        if (cached != null) {
-            logger.debug("Geographic location found in cache for IP: {}", sourceIP);
-            return cached;
-        }
-
-        GeoLocation location = doDetectLocation(sourceIP, headers);
-        
-        // Cache the result (with size limit)
-        if (locationCache.size() < MAX_CACHE_SIZE) {
-            locationCache.put(cacheKey, location);
-        }
-        
-        return location;
-    }
-
-    private GeoLocation doDetectLocation(String sourceIP, Map<String, String> headers) {
-        // 1. Try CDN headers first (most accurate)
+        // 1. Try CDN headers first (most accurate). Not cached by address: behind a proxy many callers share one
         GeoLocation cdnLocation = cdnHeaderParser.parseHeaders(headers);
         if (cdnLocation != null) {
             logger.debug("Geographic location detected from CDN headers for IP {}: {}", sourceIP, cdnLocation);
             return cdnLocation;
         }
 
+        GeoLocation cached = locationCache.get(sourceIP);
+        if (cached != null) {
+            logger.debug("Geographic location found in cache for IP: {}", sourceIP);
+            return cached;
+        }
+
+        GeoLocation location = detectFromAddress(sourceIP);
+        
+        // Cache the result (with size limit)
+        if (locationCache.size() < MAX_CACHE_SIZE) {
+            locationCache.put(sourceIP, location);
+        }
+        
+        return location;
+    }
+
+    private GeoLocation detectFromAddress(String sourceIP) {
         // 2. Try MaxMind GeoIP2 database (future implementation)
         // GeoLocation maxMindLocation = maxMindService.lookup(sourceIP);
         // if (maxMindLocation != null) {
@@ -125,28 +122,6 @@ public class GeoLocationService {
         
         // IPv6 loopback and local
         return "::1".equals(ip) || ip.startsWith("fc") || ip.startsWith("fd");
-    }
-
-    /**
-     * Create a cache key from IP and relevant headers.
-     */
-    private String createCacheKey(String sourceIP, Map<String, String> headers) {
-        StringBuilder keyBuilder = new StringBuilder(sourceIP);
-        
-        if (headers != null) {
-            // Include CDN headers in cache key as they might change
-            String cfCountry = headers.get("CF-IPCountry");
-            if (cfCountry != null) {
-                keyBuilder.append(":CF:").append(cfCountry);
-            }
-            
-            String awsCountry = headers.get("CloudFront-Viewer-Country");
-            if (awsCountry != null) {
-                keyBuilder.append(":AWS:").append(awsCountry);
-            }
-        }
-        
-        return keyBuilder.toString();
     }
 
     /**

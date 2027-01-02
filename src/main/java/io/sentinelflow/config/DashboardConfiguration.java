@@ -19,7 +19,7 @@ public class DashboardConfiguration implements WebMvcConfigurer {
 
     /** The routes in examples/web-dashboard/src/App.tsx, which the browser asks for when a page is reloaded. */
     static final List<String> PAGES = List.of("/", "/algorithms", "/configuration", "/scheduling", "/load-testing",
-        "/analytics", "/api-keys", "/adaptive", "/changes");
+        "/analytics", "/api-keys", "/adaptive", "/changes", "/blocked", "/alerts");
 
     /** What a browser may load without a login. */
     public static final List<String> PUBLIC_PATHS = Stream.concat(PAGES.stream(),

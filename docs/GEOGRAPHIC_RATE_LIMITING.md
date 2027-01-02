@@ -250,8 +250,7 @@ Headers:
 ```json
 {
   "headers": {
-    "X-MS-Country-Code": "US",
-    "X-Country-Code": "US"
+    "X-MS-Country-Code": "US"
   }
 }
 ```

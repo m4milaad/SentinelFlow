@@ -172,10 +172,16 @@ public class GeographicRateLimitController {
         addHeaderIfPresent(headers, request, "CloudFront-Viewer-Country");
         addHeaderIfPresent(headers, request, "CloudFront-Viewer-Country-Region");
         
+        // Azure CDN header
+        addHeaderIfPresent(headers, request, "X-MS-Country-Code");
+
         // Generic headers
         addHeaderIfPresent(headers, request, "X-Country-Code");
+        addHeaderIfPresent(headers, request, "X-Country");
+        addHeaderIfPresent(headers, request, "X-GeoIP-Country");
         addHeaderIfPresent(headers, request, "X-Region");
         addHeaderIfPresent(headers, request, "X-City");
+        addHeaderIfPresent(headers, request, "X-Timezone");
         
         return headers;
     }

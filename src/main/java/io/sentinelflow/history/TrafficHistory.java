@@ -133,6 +133,22 @@ public class TrafficHistory {
         }
     }
 
+    /** Rejections by key in the last minutes, on all instances. Without keys that are counted together. */
+    public Map<String, Long> rejectedByKey(int minutes) {
+        long now = clock.instant().getEpochSecond() / Step.MINUTE.seconds;
+        List<String> buckets = LongStream.rangeClosed(now - minutes + 1, now).mapToObj(Step.MINUTE::details).toList();
+        Map<String, Long> rejected = new HashMap<>();
+        for (Map<String, String> entries : store.entries(buckets)) {
+            entries.forEach((field, amount) -> {
+                String[] parts = field.split(":", 4); // r:k:algorithm:key
+                if (field.startsWith("r:k:") && !parts[3].isEmpty()) {
+                    rejected.merge(parts[3], Long.parseLong(amount), Long::sum);
+                }
+            });
+        }
+        return rejected;
+    }
+
     /** Moves the counters out. Each one exactly once, also while checks keep counting. */
     private static Map<String, Long> take(Map<String, Long> counters) {
         Map<String, Long> taken = new HashMap<>();

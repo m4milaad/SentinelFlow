@@ -80,7 +80,7 @@ The dashboard connects to a sentinelflow backend running on **http://localhost:8
 
 #### **Keys Page** (`/api-keys`)
 - **Status**: ✅ **Fully Connected to Real Backend**
-- **Endpoints**: `/admin/api-keys`, `/admin/access-log`, `GET /admin/keys`, `GET /metrics`, `POST /api/ratelimit/config/keys/{key}`
+- **Endpoints**: `/admin/api-keys`, `/admin/access-log`, `GET /admin/keys`, `GET /metrics`, `POST /api/ratelimit/config/keys/{key}`, `POST /admin/keys/reset`
 - **Note**: API keys are what callers sign in with, active keys are what is limited. Keys from `API_KEYS` are listed but can only be changed on the server.
 
 #### **Load Testing Page** (`/load-testing`)
@@ -91,6 +91,14 @@ The dashboard connects to a sentinelflow backend running on **http://localhost:8
 - **Status**: ✅ **Fully Connected to Real Backend**
 - **Endpoints**: `/api/analytics/report`, `/api/analytics/schedules`, `/api/analytics/reports`
 - **Data**: per minute for 3 hours, per 5 minutes for 3 days, per half hour for 70 days. Per key for the 500 first keys of each hour, the rest is counted together.
+
+#### **Alerts Page** (`/alerts`)
+- **Status**: ✅ **Fully Connected to Real Backend**
+- **Endpoints**: `/api/alerts`, `/{id}/test`
+
+#### **Blocked Page** (`/blocked`)
+- **Status**: ✅ **Fully Connected to Real Backend**
+- **Endpoints**: `GET /admin/abuse/blocked`, `POST /admin/abuse/unblock`
 
 ### Educational Features
 

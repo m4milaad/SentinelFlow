@@ -54,6 +54,22 @@ export interface Change {
   sent: Record<string, unknown> | null;
 }
 
+export interface BlockedKey {
+  key: string;
+  reason: string;
+  blockedAt: string;
+  expiresAt: string;
+}
+
+export interface AlertTarget {
+  id: string;
+  name: string;
+  /** Only the server of the address. The rest is a secret and never comes back */
+  host: string;
+  /** How many rejections of one key within 5 minutes are worth an alert */
+  rejections: number;
+}
+
 export interface TrafficReport {
   from: string;
   to: string;

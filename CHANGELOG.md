@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.1.0] - 2027-01-02
+
+### New
+- **Alerts** to Slack, Discord or any other web address: when a key keeps hitting its limit, when an API key is about to expire, and when Redis is lost or back. Add them on the Alerts page or with `/api/alerts`. See [Alerts](CONFIGURATION.md#alerts).
+- **Reset a counter** without touching the limit, on the Keys page under Active keys or with `POST /admin/keys/reset?key=`.
+- **Blocked page:** who is blocked by abuse blocking, why and until when, with a button to unblock.
+- The dashboard warns in the last week before an API key expires.
+
+### Fixed
+- Behind a proxy or CDN other than Cloudflare and CloudFront, all callers could get the country of the first one, because locations were remembered by the address of the proxy.
+- `X-Country-Code` was taken for an Azure header, so the region, city and time zone sent with it were lost.
+- `/api/ratelimit/geographic/detect` ignored the header of Azure and some general ones that the check itself uses.
+
 ## [2.0.1] - 2026-12-27
 
 ### Dashboard

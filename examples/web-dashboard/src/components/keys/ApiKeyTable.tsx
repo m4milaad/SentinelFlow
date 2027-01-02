@@ -12,6 +12,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useApp } from "@/contexts/AppContext";
 import { downloadCsv } from "@/lib/csv";
+import { expiresIn } from "@/lib/expiry";
+import { cn } from "@/lib/utils";
 import { rateLimiterApi } from "@/services/rateLimiterApi";
 import type { ApiKey, NewApiKey } from "@/types/management";
 import { CreateApiKeyDialog, PatternsDialog, SecretDialog, UsageDialog } from "./ApiKeyDialogs";
@@ -195,7 +197,9 @@ export const ApiKeyTable = () => {
                     <TableCell>
                       <Badge variant={status === "Active" ? "secondary" : "outline"}>{status}</Badge>
                       {key.expiresAt && status !== "Expired" && (
-                        <span className="mt-1 block text-sm text-muted-foreground">until {day(key.expiresAt)}</span>
+                        <span className={cn("mt-1 block text-sm", expiresIn(key) ? "text-caution" : "text-muted-foreground")}>
+                          {expiresIn(key) ?? `until ${day(key.expiresAt)}`}
+                        </span>
                       )}
                     </TableCell>
                     <TableCell className="hidden lg:table-cell">

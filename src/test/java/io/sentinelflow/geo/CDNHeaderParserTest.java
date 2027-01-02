@@ -189,6 +189,16 @@ class CDNHeaderParserTest {
     }
 
     @Test
+    void keepsRegionAndCityOfAProxyThatIsNotAzure() {
+        GeoLocation location = cdnHeaderParser.parseHeaders(
+            Map.of("X-Country-Code", "BR", "X-Region", "SP", "X-City", "Santos"));
+
+        assertEquals("CDN_HEADER_GENERIC", location.getDetectionSource());
+        assertEquals("SP", location.getRegion());
+        assertEquals("Santos", location.getCity());
+    }
+
+    @Test
     void readsTheAzureCountry() {
         GeoLocation location = cdnHeaderParser.parseHeaders(Map.of("X-MS-Country-Code", "BR"));
 

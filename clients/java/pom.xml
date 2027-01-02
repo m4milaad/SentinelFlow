@@ -4,7 +4,7 @@
     <modelVersion>4.0.0</modelVersion>
     <groupId>io.sentinelflow</groupId>
     <artifactId>sentinelflow-spring-boot-starter</artifactId>
-    <version>2.0.1</version>
+    <version>2.1.0</version>
     <name>SentinelFlow Spring Boot starter</name>
     <description>Asks a SentinelFlow server whether a call is within its rate limit</description>
 
