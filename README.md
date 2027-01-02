@@ -24,6 +24,14 @@
 
 Your services ask SentinelFlow before they do something: may `user:42` have one more? It answers in a few milliseconds, and it gives the same answer no matter which of its instances you ask, because they count together in Redis.
 
+<p align="center">
+  <a href="docs/media/sentinelflow-demo.mp4">
+    <img src="docs/media/sentinelflow-demo.jpg" width="640" alt="SentinelFlow allows 10 requests and returns HTTP 429 for the rest">
+    <br>
+    <strong>▶ Watch the SentinelFlow demo (22 seconds)</strong>
+  </a>
+</p>
+
 What makes it more than a counter:
 
 - **Ready for your stack.** [Libraries](clients/README.md) for Spring Boot, Node.js and Python tell "no" from "not reachable", and you choose what happens in an outage. [NGINX and Envoy](deploy/gateways/README.md) need only a configuration, and your services no change.
