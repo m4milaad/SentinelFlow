@@ -9,7 +9,7 @@ COPY apps/dashboard ./
 RUN npm run build
 
 # Build stage
-FROM eclipse-temurin:25.0.5.1_2-jdk AS build
+FROM eclipse-temurin:27.0.1.1_4-jdk AS build
 
 # Set working directory
 WORKDIR /app
@@ -24,7 +24,7 @@ WORKDIR /app/apps/server
 RUN chmod +x mvnw && ./mvnw package -DskipTests -B
 
 # Runtime stage
-FROM eclipse-temurin:25.0.5.1_2-jre-alpine-3.23 AS runtime
+FROM eclipse-temurin:27-jre-alpine-3.24 AS runtime
 
 # Apply Alpine security fixes, then create a locked-down high-numbered system user.
 RUN apk upgrade --no-cache && \
